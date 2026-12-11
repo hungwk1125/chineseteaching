@@ -1,0 +1,164 @@
+{
+  "pets": [
+    {
+      "id": "pet_dragon",
+      "name": "書靈小龍",
+      "price": 60,
+      "img": "assets/images/pet-dragon.jpg",
+      "buffText": "幼年期：每次答對額外 +2 賜豪幣（Lv.3、Lv.5 可進化！）",
+      "bonusCoin": 2,
+      "bonusXp": 0,
+      "evolutions": [
+        {
+          "stage": 1,
+          "minLevel": 1,
+          "title": "書靈小龍",
+          "badge": "幼年期",
+          "buffText": "每次答對額外 +2 賜豪幣",
+          "bonusCoin": 2,
+          "bonusXp": 0
+        },
+        {
+          "stage": 2,
+          "minLevel": 3,
+          "title": "靈墨青龍",
+          "badge": "Lv.3 進階期",
+          "buffText": "每次答對 +3 賜豪幣、完成 +5 XP",
+          "bonusCoin": 3,
+          "bonusXp": 5
+        },
+        {
+          "stage": 3,
+          "minLevel": 5,
+          "title": "文昌聖龍",
+          "badge": "Lv.5 覺醒期",
+          "buffText": "每次答對 +5 賜豪幣、完成 +12 XP",
+          "bonusCoin": 5,
+          "bonusXp": 12
+        }
+      ]
+    },
+    {
+      "id": "pet_fox",
+      "name": "星墨小狐",
+      "price": 90,
+      "img": "assets/images/pet-fox.jpg",
+      "buffText": "幼年期：每次完成練習額外 +15 XP（Lv.3、Lv.5 可進化！）",
+      "bonusCoin": 0,
+      "bonusXp": 15,
+      "evolutions": [
+        {
+          "stage": 1,
+          "minLevel": 1,
+          "title": "星墨小狐",
+          "badge": "幼年期",
+          "buffText": "每次完成練習額外 +15 XP",
+          "bonusCoin": 0,
+          "bonusXp": 15
+        },
+        {
+          "stage": 2,
+          "minLevel": 3,
+          "title": "月華靈狐",
+          "badge": "Lv.3 進階期",
+          "buffText": "每次完成 +25 XP、答對 +1 賜豪幣",
+          "bonusCoin": 1,
+          "bonusXp": 25
+        },
+        {
+          "stage": 3,
+          "minLevel": 5,
+          "title": "星穹天狐",
+          "badge": "Lv.5 覺醒期",
+          "buffText": "每次完成 +40 XP、答對 +2 賜豪幣",
+          "bonusCoin": 2,
+          "bonusXp": 40
+        }
+      ]
+    }
+  ],
+  "outfits": [
+    {
+      "id": "outfit_sakura_cape",
+      "name": "櫻花學院披風",
+      "price": 40,
+      "emoji": "🌸",
+      "buffText": "每次答對額外 +1 賜豪幣（粉櫻斗篷配金邊領扣）",
+      "bonusCoin": 1
+    },
+    {
+      "id": "outfit_scholar_robe",
+      "name": "翰林學士禮服",
+      "price": 70,
+      "emoji": "🎓",
+      "buffText": "每次完成練習額外 +8 XP（靛藍學士袍配流蘇學士帽）",
+      "bonusXp": 8
+    },
+    {
+      "id": "outfit_jade_hanfu",
+      "name": "翠竹書院儒衫",
+      "price": 85,
+      "emoji": "🎋",
+      "buffText": "連擊時額外 +2 賜豪幣（青竹儒衫配雲紋玉帶）",
+      "bonusComboCoin": 2
+    },
+    {
+      "id": "outfit_festival_gala",
+      "name": "星耀節日禮服",
+      "price": 115,
+      "emoji": "👑",
+      "buffText": "答對 +2 賜豪幣、完成 +10 XP（皇家星冠禮服配星夜披肩）",
+      "bonusCoin": 2,
+      "bonusXp": 10
+    }
+  ],
+  "weapons": [
+    {
+      "id": "wp_jade_brush",
+      "name": "青玉文心筆",
+      "price": 45,
+      "emoji": "🖌️",
+      "buffText": "連擊時額外 +1 賜豪幣",
+      "bonusComboCoin": 1
+    },
+    {
+      "id": "wp_star_pen",
+      "name": "星輝金鋼筆",
+      "price": 80,
+      "emoji": "✒️",
+      "buffText": "每次完成練習額外 +10 XP",
+      "bonusXp": 10
+    },
+    {
+      "id": "wp_dragon_ruler",
+      "name": "金龍神木尺",
+      "price": 110,
+      "emoji": "📏",
+      "buffText": "每次答對額外 +3 賜豪幣",
+      "bonusCoin": 3
+    }
+  ],
+  "gifts": [
+    {
+      "id": "gf_bookmark",
+      "name": "櫻花和風書籤",
+      "price": 30,
+      "emoji": "🔖",
+      "buffText": "學院紀念收藏"
+    },
+    {
+      "id": "gf_sticker",
+      "name": "老師表揚金星貼紙",
+      "price": 50,
+      "emoji": "🌟",
+      "buffText": "可向老師換領實體貼紙（模擬）"
+    },
+    {
+      "id": "gf_boardgame",
+      "name": "小息桌遊體驗券",
+      "price": 120,
+      "emoji": "🎲",
+      "buffText": "集齊賜豪幣換取課餘獎勵（模擬）"
+    }
+  ]
+}

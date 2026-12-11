@@ -1,0 +1,74 @@
+[
+  {
+    "id": "vocab",
+    "icon": "⚡",
+    "title": "詞語快閃戰",
+    "badge": "第 13、20、23、25、26、29 課",
+    "description": "隨機抽取第二學期重點詞語，連續答對觸發連擊倍率，考驗語境運用！",
+    "buttonLabel": "開始挑戰（6題）",
+    "questionCount": 6,
+    "type": "mcq",
+    "core": true,
+    "dataFile": "data/questions/vocab.json"
+  },
+  {
+    "id": "grammar",
+    "icon": "🔍",
+    "title": "語基大偵探",
+    "badge": "襯托・説明手法・比喻",
+    "description": "分辨正襯、反襯與非襯托陷阱，識破舉例、數字、比較、比喻説明及明暗借喻！",
+    "buttonLabel": "開始偵查（6題）",
+    "questionCount": 6,
+    "type": "mcq",
+    "core": true,
+    "dataFile": "data/questions/grammar.json"
+  },
+  {
+    "id": "punctuation",
+    "icon": "🪂",
+    "title": "標點空降兵",
+    "badge": "小四 13 種標點符號",
+    "description": "點擊句中空格「□」，再點選正確標點符號空降補位，操作直覺有趣！",
+    "buttonLabel": "開始空降（4題）",
+    "questionCount": 4,
+    "type": "punctuation",
+    "core": true,
+    "dataFile": "data/questions/punctuation.json"
+  },
+  {
+    "id": "idiom",
+    "icon": "🏯",
+    "title": "成語擂台賽",
+    "badge": "第二學期 12 個成語",
+    "description": "從《破釜沉舟》、《同舟共濟》等 12 個成語情境中選出最貼切一項，累積連勝！",
+    "buttonLabel": "登上擂台（5題）",
+    "questionCount": 5,
+    "type": "mcq",
+    "core": true,
+    "dataFile": "data/questions/idiom.json"
+  },
+  {
+    "id": "typo",
+    "icon": "🩺",
+    "title": "錯別字診療室",
+    "badge": "教師擴充模式",
+    "description": "預留擴充範疇：教師只需放入 typo.json 或於教師設定匯入題目即可啟用！",
+    "buttonLabel": "開始診療（5題）",
+    "questionCount": 5,
+    "type": "mcq",
+    "core": false,
+    "dataFile": "data/questions/typo.json"
+  },
+  {
+    "id": "reading",
+    "icon": "📖",
+    "title": "閲讀理解快問快答",
+    "badge": "教師擴充模式",
+    "description": "預留擴充範疇：教師只需放入 reading.json 或於教師設定匯入題目即可啟用！",
+    "buttonLabel": "開始快答（5題）",
+    "questionCount": 5,
+    "type": "mcq",
+    "core": false,
+    "dataFile": "data/questions/reading.json"
+  }
+]

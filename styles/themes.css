@@ -1,0 +1,67 @@
+/* ==========================================================================
+   THEME_CONFIG CSS TOKENS
+   賜豪文學院 — 日式動漫學院風主題系統
+   日後只需新增 [data-theme="..."] 區塊並於 js/config.js 登記即可擴充主題
+   ========================================================================== */
+
+:root {
+  --bg-page: #FFF7F4;
+  --bg-gradient:
+    radial-gradient(circle at 12% 10%, #FFE4EC 0%, transparent 42%),
+    radial-gradient(circle at 88% 15%, #E0F2FE 0%, transparent 45%),
+    linear-gradient(180deg, #FFF7F4 0%, #FFFDF9 100%);
+  --bg-card: #FFFFFF;
+  --bg-soft: #FFF1F5;
+  --bg-soft-2: #F0F9FF;
+  --text-main: #232946;
+  --text-muted: #5F6C7B;
+  --accent-primary: #E11D48;
+  --accent-primary-hover: #BE123C;
+  --accent-secondary: #0284C7;
+  --accent-gold: #D97706;
+  --accent-gold-bg: #FEF3C7;
+  --accent-emerald: #059669;
+  --accent-emerald-bg: #D1FAE5;
+  --border-color: #F3D5DE;
+  --shadow-card: 0 10px 28px -8px rgba(35, 41, 70, 0.10);
+  --shadow-btn: 0 4px 0 rgba(190, 18, 60, 0.25);
+  --radius-lg: 22px;
+  --radius-md: 14px;
+  --font-sans: "PingFang HK", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+
+  /* 神獸進化光效色票 */
+  --evo-stage2-border: #0EA5E9;
+  --evo-stage2-glow: rgba(14, 165, 233, 0.32);
+  --evo-stage3-border: #F59E0B;
+  --evo-stage3-glow: rgba(245, 158, 11, 0.45);
+}
+
+[data-theme="jade"] {
+  --bg-page: #F2FBF7;
+  --bg-gradient:
+    radial-gradient(circle at 10% 10%, #D1FAE5 0%, transparent 42%),
+    radial-gradient(circle at 90% 15%, #FEF3C7 0%, transparent 45%),
+    linear-gradient(180deg, #F2FBF7 0%, #FFFFFF 100%);
+  --bg-soft: #ECFDF5;
+  --bg-soft-2: #FFFBEB;
+  --accent-primary: #059669;
+  --accent-primary-hover: #047857;
+  --accent-secondary: #0D9488;
+  --border-color: #BCEAD5;
+  --shadow-btn: 0 4px 0 rgba(4, 120, 87, 0.25);
+}
+
+[data-theme="starlight"] {
+  --bg-page: #F3F4FF;
+  --bg-gradient:
+    radial-gradient(circle at 15% 8%, #E0E7FF 0%, transparent 45%),
+    radial-gradient(circle at 85% 20%, #FCE7F3 0%, transparent 45%),
+    linear-gradient(180deg, #F3F4FF 0%, #FAF5FF 100%);
+  --bg-soft: #EEF2FF;
+  --bg-soft-2: #FDF2F8;
+  --accent-primary: #4F46E5;
+  --accent-primary-hover: #4338CA;
+  --accent-secondary: #7C3AED;
+  --border-color: #C7D2FE;
+  --shadow-btn: 0 4px 0 rgba(67, 56, 202, 0.25);
+}

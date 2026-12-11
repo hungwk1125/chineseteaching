@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "賜豪文學院 4A 中文科題庫 Schema",
+  "type": "object",
+  "required": ["vocab", "grammar", "punctuation", "idiom"],
+  "properties": {
+    "vocab": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/mcqQuestion" }
+    },
+    "grammar": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/mcqQuestion" }
+    },
+    "punctuation": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/punctuationQuestion" }
+    },
+    "idiom": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/mcqQuestion" }
+    },
+    "typo": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/mcqQuestion" }
+    },
+    "reading": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/mcqQuestion" }
+    }
+  },
+  "$defs": {
+    "mcqQuestion": {
+      "type": "object",
+      "required": ["source", "prompt", "options", "answer", "explain"],
+      "properties": {
+        "source": { "type": "string", "minLength": 1 },
+        "prompt": { "type": "string", "minLength": 1 },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "answer": { "type": "integer", "minimum": 0 },
+        "explain": { "type": "string", "minLength": 1 }
+      }
+    },
+    "punctuationQuestion": {
+      "type": "object",
+      "required": ["source", "segments", "answers", "palette", "explain"],
+      "properties": {
+        "source": { "type": "string", "minLength": 1 },
+        "segments": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": "string" }
+        },
+        "answers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "palette": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "explain": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

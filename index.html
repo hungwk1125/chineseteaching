@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>賜豪文學院｜4A 中文勇者試煉</title>
+  <link rel="stylesheet" href="styles/themes.css" />
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-avatar" src="assets/images/hero-avatar.jpg" alt="4A 班徽主角" />
+        <div>
+          <div class="brand-title">
+            賜豪文學院
+            <span class="school-badge">保良局王賜豪（田心谷）小學・4A</span>
+          </div>
+          <div class="brand-sub">2026–2027 第二學期中文勇者試煉</div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <label class="student-pill" for="studentSelect" title="選擇學號（4A01–4A30）">
+          <span>🎒</span>
+          <select id="studentSelect" class="student-select" aria-label="選擇學號"></select>
+          <span id="headerPinIndicator" class="pin-indicator" aria-hidden="true"></span>
+        </label>
+        <div class="coin-pill" title="賜豪幣餘額">
+          <span>💰</span>
+          <span id="headerCoins">0</span>
+        </div>
+        <button type="button" class="icon-btn" id="soundToggleBtn" title="開關音效" aria-label="開關音效">🔊</button>
+        <button type="button" class="icon-btn" id="themeCycleBtn" title="切換主題色系" aria-label="切換主題色系">🎨</button>
+        <button type="button" class="icon-btn" id="teacherBtn" title="教師設定與題庫管理" aria-label="教師設定與題庫管理">⚙️</button>
+      </div>
+    </header>
+
+    <!-- NAVIGATION TABS -->
+    <nav class="nav-tabs" aria-label="主選單">
+      <button type="button" class="nav-tab active" data-tab="arena">⚔️ 試煉大廳</button>
+      <button type="button" class="nav-tab" data-tab="profile">📒 賜豪存摺</button>
+      <button type="button" class="nav-tab" data-tab="shop">🏯 寶物閣</button>
+      <button type="button" class="nav-tab" data-tab="leaderboard">🏆 4A 龍虎榜</button>
+    </nav>
+
+    <!-- VIEW 1: ARENA -->
+    <section id="view-arena" class="view-section active">
+      <!-- HERO CARD WITH 3D CHIBI AVATAR STAGE -->
+      <div class="hero-card">
+        <div class="hero-avatar-host" id="arenaAvatarHost">
+          <div class="avatar3d-stage-box" id="avatar3dStageBox">
+            <div class="avatar3d-canvas-wrap" id="avatar3dMount"></div>
+            <div class="avatar2d-fallback" id="avatar2dFallback" style="display:none;">
+              <img class="hero-avatar" src="assets/images/hero-avatar.jpg" alt="4A 中文勇者" />
+            </div>
+            <span class="hero-level-badge" id="heroLevelBadge">Lv.1</span>
+            <div class="avatar3d-toolbar">
+              <span class="avatar3d-hint">↔ 滑動 360° 旋轉</span>
+              <div class="avatar3d-actions">
+                <button type="button" class="avatar3d-mini-btn" id="avatarResetBtn" title="重置正面視角" aria-label="重置正面視角">↺</button>
+                <button type="button" class="avatar3d-mini-btn" id="avatarJumpBtn" title="慶祝跳躍" aria-label="慶祝跳躍">✨</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-info">
+          <h2>
+            <span id="heroStudentId">4A01</span>
+            <span class="rank-tag" id="heroTitleTag">見習書童</span>
+          </h2>
+          <div class="xp-bar-wrap" aria-label="經驗值進度條">
+            <div class="xp-bar-fill" id="heroXpFill" style="width:0%"></div>
+          </div>
+          <div class="hero-meta">
+            <span>✨ 經驗值：<strong id="heroXpText">0 / 100</strong></span>
+            <span>🔥 最高連擊：<strong id="heroBestCombo">0</strong></span>
+            <span>👘 學院服飾：<strong id="heroOutfitName">賜豪學院制服</strong></span>
+            <span>🖌️ 文房寶器：<strong id="heroWeaponName">木製練習筆</strong></span>
+          </div>
+        </div>
+
+        <div class="equipped-pet-box" id="heroPetBox">
+          <div class="pet-avatar-frame">
+            <img class="equipped-pet-img" id="heroPetImg" src="assets/images/pet-dragon.jpg" alt="守護神獸" />
+          </div>
+          <div>
+            <div style="font-size:0.74rem;color:var(--text-muted);font-weight:700;">守護神獸</div>
+            <div style="font-weight:800;font-size:0.95rem;" id="heroPetName">尚未領養</div>
+            <div style="font-size:0.75rem;color:var(--accent-primary);" id="heroPetBuff">前往寶物閣領養神獸！</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DAILY & WEEKLY QUEST STRIP -->
+      <div class="quest-panel" id="questPanel">
+        <div class="quest-header">
+          <h3>📜 每日任務與每週挑戰</h3>
+          <span style="font-size:0.78rem;color:var(--text-muted);">達標即可點擊領取額外賜豪幣與經驗值</span>
+        </div>
+        <div class="quest-grid" id="questGrid"></div>
+      </div>
+
+      <!-- MODE SELECTOR (4 CORE + 2 EXTENSIBLE SLOTS) -->
+      <div id="modeSelector" class="mode-grid"></div>
+
+      <!-- GAMEPLAY STAGE -->
+      <div id="gameStage" class="stage-card" style="display:none;">
+        <div class="stage-hud">
+          <div class="hud-pills">
+            <span class="hud-pill" id="stageModeLabel">模式</span>
+            <span class="hud-pill" id="stageProgress">第 1 / 5 題</span>
+            <span class="hud-pill combo" id="stageCombo">🔥 連擊 x0</span>
+            <span class="hud-pill" id="stageEarned">💰 +0</span>
+          </div>
+          <button type="button" class="btn-secondary" id="exitGameBtn">← 返回大廳</button>
+        </div>
+
+        <div id="questionArea"></div>
+
+        <div id="feedbackBox" class="feedback-box" role="status" aria-live="polite">
+          <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px;" id="feedbackTitle"></div>
+          <div style="font-size:0.92rem;color:var(--text-main);" id="feedbackExplain"></div>
+          <div style="margin-top:12px;">
+            <button type="button" class="btn-primary" id="nextQuestionBtn">下一題 →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: PASSBOOK & INVENTORY -->
+    <section id="view-profile" class="view-section">
+      <div class="grid-2">
+        <div class="panel-card">
+          <h3 class="panel-title">
+            <span>📒 我的賜豪存摺明細</span>
+            <span style="font-size:0.78rem;color:var(--text-muted);font-weight:600;">自動儲存在本機</span>
+          </h3>
+          <div class="ledger-list" id="ledgerList"></div>
+        </div>
+
+        <div class="panel-card">
+          <h3 class="panel-title">🎒 我的收藏室與安全保護</h3>
+          <p style="font-size:0.86rem;color:var(--text-muted);margin-top:0;">
+            已擁有服飾：<strong id="ownedOutfitsCount">0</strong> 套｜神獸：<strong id="ownedPetsCount">0</strong> 隻｜文房寶器：<strong id="ownedWeaponsCount">0</strong> 件｜學院精品：<strong id="ownedGiftsCount">0</strong> 件
+          </p>
+          <div id="inventoryPreview" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;"></div>
+
+          <hr style="border:none;border-top:1.5px dashed var(--border-color);margin:14px 0;" />
+
+          <h4 style="margin:0 0 6px;font-size:0.95rem;">🔒 選設 4 位數字 PIN 碼（共用 iPad 防誤選）</h4>
+          <p id="pinStatusText" style="font-size:0.82rem;color:var(--text-muted);margin:0 0 10px;"></p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+            <button type="button" class="btn-secondary" id="pinManageBtn">設定 4 位數字 PIN 碼</button>
+            <button type="button" class="btn-secondary" id="pinRemoveBtn" style="display:none;color:#E11D48;border-color:#FDA4AF;">移除 PIN 碼</button>
+          </div>
+
+          <hr style="border:none;border-top:1.5px dashed var(--border-color);margin:14px 0;" />
+
+          <h4 style="margin:0 0 6px;font-size:0.95rem;">💾 跨裝置存檔備份碼（換 iPad 用）</h4>
+          <p style="font-size:0.8rem;color:var(--text-muted);margin:0 0 10px;">
+            如在學校不同 iPad 或家中電腦遊玩，可複製備份碼貼上還原進度。
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-secondary" id="exportBackupBtn">📋 產生我的備份碼</button>
+            <button type="button" class="btn-secondary" id="openBackupBtn">📥 貼上備份碼還原</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: SHOP WITH LIVE 3D DRESS-UP STAGE -->
+    <section id="view-shop" class="view-section">
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>🏯 賜豪寶物閣・3D 即時試穿換裝</span>
+          <span class="coin-pill">💰 <span id="shopCoins">0</span></span>
+        </div>
+        <div class="shop-tabs">
+          <button type="button" class="shop-tab active" data-shop="outfits">👘 學院服飾</button>
+          <button type="button" class="shop-tab" data-shop="pets">🐉 守護神獸（可進化）</button>
+          <button type="button" class="shop-tab" data-shop="weapons">🖌️ 文房寶器</button>
+          <button type="button" class="shop-tab" data-shop="gifts">🎁 學院精品</button>
+        </div>
+        <div class="shop-layout">
+          <div class="shop-preview-pane">
+            <div class="shop-avatar-host" id="shopAvatarHost"></div>
+            <div class="shop-equipped-summary" id="shopEquippedSummary">
+              換裝即時預覽：點擊右側商品即可即時穿戴！
+            </div>
+          </div>
+          <div class="shop-grid" id="shopGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: LEADERBOARD -->
+    <section id="view-leaderboard" class="view-section">
+      <div class="panel-card">
+        <div class="panel-title">
+          <span>🏆 4A 班中文勇者龍虎榜</span>
+          <div class="lb-actions">
+            <span class="school-badge" id="leaderboardBadge">本機離線模式</span>
+            <button type="button" class="btn-secondary" id="refreshLeaderboardBtn">🔄 刷新榜單</button>
+          </div>
+        </div>
+        <p style="font-size:0.84rem;color:var(--text-muted);margin-top:0;">
+          為保障私隱，榜單僅顯示固定學號（4A01–4A30）、稱號、經驗值與最高連擊，嚴禁顯示學生姓名或自由文字。老師可於右上角 ⚙️ 接駁 Google Sheets 雲端全班龍虎榜。
+        </p>
+        <div class="table-wrap">
+          <table class="lb-table">
+            <thead>
+              <tr>
+                <th>排名</th>
+                <th>學號</th>
+                <th>勇者稱號</th>
+                <th>總經驗值</th>
+                <th>最高連擊</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboardBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- MODAL 1: TEACHER SETTINGS & QUESTION BANK EDITOR -->
+  <div class="modal-backdrop" id="teacherModal" role="dialog" aria-modal="true" aria-labelledby="teacherModalTitle">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="teacherModalTitle">⚙️ 教師設定與題庫管理</h3>
+        <button type="button" class="icon-btn" data-close-modal="teacherModal" aria-label="關閉">✕</button>
+      </div>
+
+      <p style="font-size:0.84rem;color:var(--text-muted);margin:0 0 10px;">
+        1. 視覺主題切換（日系動漫學院配色）：
+      </p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+        <button type="button" class="btn-secondary" data-theme-choice="sakura">🌸 櫻花文苑</button>
+        <button type="button" class="btn-secondary" data-theme-choice="jade">🎋 翠竹書院</button>
+        <button type="button" class="btn-secondary" data-theme-choice="starlight">🌙 星夜藏書閣</button>
+      </div>
+
+      <p style="font-size:0.84rem;color:var(--text-muted);margin:0 0 6px;">
+        2. Google Sheets 雲端全班龍虎榜（選填 Apps Script Web App 網址，留空則為本機模式）：
+      </p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+        <input
+          type="url"
+          id="cloudEndpointInput"
+          class="teacher-url-input"
+          placeholder="https://script.google.com/macros/s/.../exec"
+          style="flex:1;min-width:220px;"
+        />
+        <button type="button" class="btn-primary" id="saveCloudUrlBtn">儲存雲端網址</button>
+      </div>
+
+      <p style="font-size:0.84rem;color:var(--text-muted);margin:0 0 6px;">
+        3. 題庫 JSON 編輯與擴充（匯入時自動檢查結構及香港規範字形「裏、羣、峯、説、閲」；填入 <code>typo</code> 或 <code>reading</code> 即可自動解鎖對應試煉卡片）：
+      </p>
+      <textarea id="jsonEditor" class="code-area" spellcheck="false"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        <button type="button" class="btn-primary" id="importBankBtn">💾 套用此題庫 JSON</button>
+        <button type="button" class="btn-secondary" id="downloadBankBtn">⬇️ 下載目前題庫</button>
+        <button type="button" class="btn-secondary" id="restoreDefaultBankBtn">↩️ 還原預設題庫</button>
+      </div>
+
+      <hr style="border:none;border-top:1.5px dashed var(--border-color);margin:14px 0;" />
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn-secondary" id="teacherClearPinBtn">🔓 清除目前學號 PIN 碼</button>
+        <button type="button" class="btn-secondary" id="resetStudentBtn" style="color:#E11D48;border-color:#FDA4AF;">🗑️ 重設目前學號進度</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: BACKUP CODE RESTORE -->
+  <div class="modal-backdrop" id="backupModal" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle">
+    <div class="modal-box" style="max-width:520px;">
+      <div class="modal-header">
+        <h3 id="backupModalTitle">💾 賜豪存摺備份碼</h3>
+        <button type="button" class="icon-btn" data-close-modal="backupModal" aria-label="關閉">✕</button>
+      </div>
+      <p style="font-size:0.84rem;color:var(--text-muted);margin-top:0;">
+        請複製以下備份碼保存，或貼上先前保存的備份碼後點擊「還原進度」：
+      </p>
+      <textarea id="backupInput" class="code-area" style="min-height:110px;" placeholder="貼上備份碼..."></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        <button type="button" class="btn-primary" id="importBackupBtn">還原進度</button>
+        <button type="button" class="btn-secondary" data-close-modal="backupModal">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: STUDENT SWITCH CONFIRMATION (ANTI-MISCLICK) -->
+  <div class="modal-backdrop" id="studentSwitchModal" role="dialog" aria-modal="true" aria-labelledby="switchModalTitle">
+    <div class="modal-box modal-sm" style="text-align:center;">
+      <div class="modal-header">
+        <h3 id="switchModalTitle">🎒 確認切換學號</h3>
+        <button type="button" class="icon-btn" id="switchCloseBtn" aria-label="關閉">✕</button>
+      </div>
+      <p style="font-size:0.95rem;margin:8px 0 18px;">
+        你確定要切換至學號 <strong id="switchTargetLabel" style="color:var(--accent-primary);font-size:1.15rem;">4A01</strong> 嗎？<br />
+        <span style="font-size:0.82rem;color:var(--text-muted);">請確認這是你自己的學號，避免覆寫同學進度。</span>
+      </p>
+      <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+        <button type="button" class="btn-primary" id="switchConfirmBtn">確認是我的學號</button>
+        <button type="button" class="btn-secondary" id="switchCancelBtn">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: 4-DIGIT PIN KEYPAD (BUTTONS ONLY, ZERO TEXT INPUT) -->
+  <div class="modal-backdrop" id="pinModal" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
+    <div class="modal-box modal-sm" style="text-align:center;">
+      <div class="modal-header">
+        <h3 id="pinModalTitle">🔒 輸入 4 位數字 PIN 碼</h3>
+        <button type="button" class="icon-btn" id="pinCloseBtn" aria-label="關閉">✕</button>
+      </div>
+      <p id="pinModalSubtitle" style="font-size:0.84rem;color:var(--text-muted);margin:4px 0 6px;"></p>
+
+      <div class="pin-dots" id="pinDots" aria-label="PIN 碼進度">
+        <div class="pin-dot"></div>
+        <div class="pin-dot"></div>
+        <div class="pin-dot"></div>
+        <div class="pin-dot"></div>
+      </div>
+
+      <div id="pinErrorMsg" style="min-height:20px;font-size:0.82rem;font-weight:700;color:#E11D48;margin-bottom:10px;"></div>
+
+      <div class="pin-keypad">
+        <button type="button" class="pin-key" data-digit="1">1</button>
+        <button type="button" class="pin-key" data-digit="2">2</button>
+        <button type="button" class="pin-key" data-digit="3">3</button>
+        <button type="button" class="pin-key" data-digit="4">4</button>
+        <button type="button" class="pin-key" data-digit="5">5</button>
+        <button type="button" class="pin-key" data-digit="6">6</button>
+        <button type="button" class="pin-key" data-digit="7">7</button>
+        <button type="button" class="pin-key" data-digit="8">8</button>
+        <button type="button" class="pin-key" data-digit="9">9</button>
+        <button type="button" class="pin-key" id="pinClearBtn" style="font-size:0.9rem;">清空</button>
+        <button type="button" class="pin-key" data-digit="0">0</button>
+        <button type="button" class="pin-key" id="pinBackspaceBtn" aria-label="退格">⌫</button>
+      </div>
+
+      <button type="button" class="btn-secondary" id="pinCancelBtn" style="width:100%;">取消</button>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

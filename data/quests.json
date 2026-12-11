@@ -1,0 +1,46 @@
+[
+  {
+    "id": "daily_grammar_punct",
+    "period": "daily",
+    "icon": "🎯",
+    "title": "語基標點雙修",
+    "description": "今日完成 1 局「語基大偵探」＋ 1 局「標點空降兵」",
+    "type": "modes_combo",
+    "requiredModes": ["grammar", "punctuation"],
+    "rewardCoins": 20,
+    "rewardXp": 15
+  },
+  {
+    "id": "daily_two_rounds",
+    "period": "daily",
+    "icon": "🌸",
+    "title": "每日勤學打卡",
+    "description": "今日完成任意 2 局中文試煉",
+    "type": "rounds_count",
+    "target": 2,
+    "rewardCoins": 15,
+    "rewardXp": 10
+  },
+  {
+    "id": "weekly_correct_20",
+    "period": "weekly",
+    "icon": "⭐",
+    "title": "每週答題之星",
+    "description": "本週累計答對 20 題",
+    "type": "correct_count",
+    "target": 20,
+    "rewardCoins": 40,
+    "rewardXp": 30
+  },
+  {
+    "id": "weekly_four_modes",
+    "period": "weekly",
+    "icon": "🏆",
+    "title": "四大試煉全制霸",
+    "description": "本週完成詞語、語基、標點、成語各至少 1 局",
+    "type": "modes_combo",
+    "requiredModes": ["vocab", "grammar", "punctuation", "idiom"],
+    "rewardCoins": 50,
+    "rewardXp": 40
+  }
+]
