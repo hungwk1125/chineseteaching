@@ -1,0 +1,50 @@
+{
+  "version": "2.0",
+  "description": "賜豪「閲」遊記 3D 角色、神獸與文具神兵模型掛載清單（支援 .vrm 與 .glb，若放入同檔名 .vrm 則優先載入）",
+  "heroes": {
+    "boy": {
+      "label": "男同學・書院少俠",
+      "preferredUrl": "assets/models/hero-boy.glb",
+      "vrmOverrideUrl": "assets/models/custom/hero-boy.vrm",
+      "scale": 1.0,
+      "yOffset": 0.0,
+      "bones": {
+        "rightHand": "RightHand",
+        "head": "HatAttach",
+        "cape": "CapeAttach",
+        "hips": "Hips"
+      }
+    },
+    "girl": {
+      "label": "女同學・靈韻仙童",
+      "preferredUrl": "assets/models/hero-girl.glb",
+      "vrmOverrideUrl": "assets/models/custom/hero-girl.vrm",
+      "scale": 1.0,
+      "yOffset": 0.0,
+      "bones": {
+        "rightHand": "RightHand",
+        "head": "HatAttach",
+        "cape": "CapeAttach",
+        "hips": "Hips"
+      }
+    }
+  },
+  "pets": {
+    "pet_dragon": {
+      "url": "assets/models/pet-dragon.glb",
+      "scale": 0.92,
+      "offset": [0.95, 0.35, -0.15]
+    },
+    "pet_fox": {
+      "url": "assets/models/pet-fox.glb",
+      "scale": 0.92,
+      "offset": [0.95, 0.32, -0.15]
+    }
+  },
+  "weapons": {
+    "wp_basic": "assets/models/weapons/wp_basic.glb",
+    "wp_jade_brush": "assets/models/weapons/wp_jade_brush.glb",
+    "wp_star_pen": "assets/models/weapons/wp_star_pen.glb",
+    "wp_dragon_ruler": "assets/models/weapons/wp_dragon_ruler.glb"
+  }
+}

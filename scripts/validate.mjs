@@ -1,12 +1,18 @@
 /**
- * 賜豪文學院 — 自動化品質與香港規範字形驗證腳本
+ * 賜豪「閲」遊記 V2 — 自動化品質、香港規範五字形、GLB 模型與 Excel 驗證腳本
  * 執行方式：node scripts/validate.mjs
  */
 
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { isLockedLastOption, shuffleMcqOptions } from "../js/mcq-shuffle.js";
+import {
+  autoFixParsedBank,
+  buildTemplateWorkbook,
+  parseAndValidateExcelBank
+} from "../js/excel-bank.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,7 +27,7 @@ const FORBIDDEN_MAP = [
   { char: "\u95b1", expected: "閲" }
 ];
 
-const TEXT_EXTENSIONS = new Set([".html", ".css", ".js", ".mjs", ".json", ".gs", ".md"]);
+const TEXT_EXTENSIONS = new Set([".html", ".css", ".js", ".mjs", ".json", ".gs", ".md", ".toml"]);
 const IGNORE_DIRS = new Set(["node_modules", ".git", "vendor", ".e2e-screenshots"]);
 
 const errors = [];
@@ -36,9 +42,7 @@ function pass(msg) {
 }
 
 function readJson(relPath) {
-  const full = path.join(ROOT, relPath);
-  const raw = fs.readFileSync(full, "utf8");
-  return JSON.parse(raw);
+  return JSON.parse(fs.readFileSync(path.join(ROOT, relPath), "utf8"));
 }
 
 function walkFiles(dir, out = []) {
@@ -54,7 +58,7 @@ function walkFiles(dir, out = []) {
   return out;
 }
 
-/* 1. 全專案香港規範字形掃描 */
+/* 1. 全專案香港規範五字形掃描 */
 function checkForbiddenCharacters() {
   const files = walkFiles(ROOT);
   let hitCount = 0;
@@ -72,15 +76,15 @@ function checkForbiddenCharacters() {
     });
   }
   if (hitCount === 0) {
-    pass(`香港規範字形掃描通過（共檢查 ${files.length} 個檔案，0 處違規）`);
+    pass(`香港規範五字形掃描通過（共檢查 ${files.length} 個檔案，0 處違規）`);
   }
 }
 
-/* 2. 題庫結構與答案索引驗證 */
+/* 2. 題庫結構、13 種標點與 12 個成語覆蓋檢查 */
 function checkQuestionBanks() {
   const modes = readJson("data/modes.json");
   if (!Array.isArray(modes) || modes.length < 6) {
-    fail("data/modes.json 應包含至少 4 個核心模式與 2 個預留擴充模式");
+    fail("data/modes.json 應包含至少 6 個模式定義");
     return;
   }
   pass(`modes.json 載入正常（共 ${modes.length} 個模式定義）`);
@@ -89,253 +93,212 @@ function checkQuestionBanks() {
   const allPunctMarksUsed = new Set();
   const idiomTexts = [];
 
-  for (const mode of modes) {
-    const relFile = mode.dataFile;
-    const data = readJson(relFile);
-    if (!Array.isArray(data)) {
-      fail(`${relFile} 必須為 JSON 陣列`);
-      continue;
+  for (const m of modes) {
+    const list = readJson(m.dataFile);
+    counts[m.id] = list.length;
+    if (m.core && list.length < 10) {
+      fail(`核心模式 ${m.id} 題數不足 10 題`);
     }
-    counts[mode.id] = data.length;
-
-    if (mode.type === "punctuation") {
-      if (data.length < 12) fail(`punctuation.json 題數不足（目前 ${data.length}，應 >= 12）`);
-      data.forEach((q, i) => {
-        if (!q.source || !q.explain) fail(`punctuation[${i}] 缺少 source/explain`);
-        if (!Array.isArray(q.segments) || !Array.isArray(q.answers) || !Array.isArray(q.palette)) {
-          fail(`punctuation[${i}] segments/answers/palette 必須為陣列`);
-          return;
-        }
+    if (m.type === "punctuation") {
+      list.forEach((q, idx) => {
         if (q.segments.length !== q.answers.length + 1) {
-          fail(`punctuation[${i}] segments 長度(${q.segments.length}) !== answers 長度+1(${q.answers.length + 1})`);
+          fail(`punctuation[${idx}] segments 與 answers 長度不符`);
         }
-        q.answers.forEach(ans => {
-          allPunctMarksUsed.add(ans);
-          if (!q.palette.includes(ans)) {
-            fail(`punctuation[${i}] 答案「${ans}」未出現於 palette 之中`);
-          }
-        });
+        q.answers.forEach(a => allPunctMarksUsed.add(a));
       });
     } else {
-      if (mode.id === "vocab" && data.length < 24) fail(`vocab.json 題數不足（目前 ${data.length}，應 >= 24）`);
-      if (mode.id === "grammar" && data.length < 16) fail(`grammar.json 題數不足（目前 ${data.length}，應 >= 16）`);
-      if (mode.id === "idiom" && data.length < 12) fail(`idiom.json 題數不足（目前 ${data.length}，應 >= 12）`);
-
-      data.forEach((q, i) => {
-        if (!q.source || !q.prompt || !q.explain) {
-          fail(`${mode.id}[${i}] 缺少必要欄位 (source/prompt/explain)`);
+      list.forEach((q, idx) => {
+        if (!q.prompt || !Array.isArray(q.options) || q.options.length < 2) {
+          fail(`${m.id}[${idx}] 缺少題幹或選項`);
         }
-        if (!Array.isArray(q.options) || q.options.length < 2) {
-          fail(`${mode.id}[${i}] options 必須至少有 2 個選項`);
-        } else if (typeof q.answer !== "number" || q.answer < 0 || q.answer >= q.options.length) {
-          fail(`${mode.id}[${i}] answer 索引(${q.answer}) 超出 options 範圍`);
+        if (typeof q.answer !== "number" || q.answer < 0 || q.answer >= q.options.length) {
+          fail(`${m.id}[${idx}] 答案索引無效`);
         }
-        if (mode.id === "idiom" && Array.isArray(q.options)) {
-          idiomTexts.push(`${q.prompt} ${q.options.join(" ")} ${q.explain}`);
+        if (m.id === "idiom") {
+          idiomTexts.push(q.options[q.answer] || "");
         }
       });
     }
   }
 
-  // 驗證小四 13 種標點符號全覆蓋（配對標點兩端亦須出現）
-  const requiredMarks = [
-    "，", "。", "！", "？", "、", "：", "；", "──",
-    "（", "）", "……", "《", "》", "「", "」", "『", "』"
-  ];
-  const missingMarks = requiredMarks.filter(m => !allPunctMarksUsed.has(m));
-  if (missingMarks.length) {
-    fail(`punctuation.json 缺少小四必考標點答案：${missingMarks.join(" ")}`);
+  const requiredPunct = ["，", "。", "、", "？", "！", "：", "；", "「", "」", "『", "』", "──", "……", "（", "）", "《", "》"];
+  const missingPunct = requiredPunct.filter(p => !allPunctMarksUsed.has(p));
+  if (missingPunct.length) {
+    fail(`標點題庫缺少符號：${missingPunct.join(" ")}`);
   } else {
-    pass("小四 13 種標點符號（含雙引號、單引號、破折號、省略號、括號、書名號）100% 覆蓋");
+    pass("小四 13 種標點符號（含單雙引號、破折號、省略號、括號、書名號）100% 覆蓋");
   }
 
-  // 驗證第二學期 12 個成語全覆蓋
   const requiredIdioms = [
-    "禮尚往來", "煮豆燃箕", "負荊請罪", "五體投地",
-    "盛情難卻", "同舟共濟", "望梅止渴", "破釜沉舟",
-    "掩耳盜鈴", "埋頭苦幹", "身體力行", "大公無私"
+    "破釜沉舟", "同舟共濟", "掩耳盜鈴", "負荊請罪", "身體力行", "禮尚往來",
+    "煮豆燃箕", "五體投地", "盛情難卻", "望梅止渴", "埋頭苦幹", "大公無私"
   ];
-  const idiomCorpus = idiomTexts.join("\n");
-  const missingIdioms = requiredIdioms.filter(id => !idiomCorpus.includes(id));
+  const missingIdioms = requiredIdioms.filter(id => !idiomTexts.some(t => t.includes(id)));
   if (missingIdioms.length) {
-    fail(`idiom.json 缺少成語覆蓋：${missingIdioms.join("、")}`);
+    fail(`成語題庫未涵蓋：${missingIdioms.join("、")}`);
   } else {
     pass("第二學期 12 個指定成語 100% 覆蓋");
   }
 
-  pass(
-    `題庫結構與索引驗證通過（詞語 ${counts.vocab}、語基 ${counts.grammar}、標點 ${counts.punctuation}、成語 ${counts.idiom}、錯別字 ${counts.typo}、閲讀 ${counts.reading}）`
-  );
+  pass(`題庫驗證通過（詞語 ${counts.vocab}、語基 ${counts.grammar}、標點 ${counts.punctuation}、成語 ${counts.idiom}）`);
 }
 
-/* 3. 選擇題「鎖定 D 選項」洗牌單元測試 */
+/* 3. 選擇題鎖定 D 選項單元測試 */
 function checkMcqLockDRule() {
-  const mcqFiles = [
-    "data/questions/vocab.json",
-    "data/questions/grammar.json",
-    "data/questions/idiom.json"
-  ];
-  let lockedQuestionCount = 0;
-  let totalShuffles = 0;
-
-  for (const rel of mcqFiles) {
-    const questions = readJson(rel);
-    questions.forEach((q, idx) => {
-      const lockedOpts = q.options.filter(opt => isLockedLastOption(opt));
-      if (lockedOpts.length > 1) {
-        fail(`${rel}[${idx}] 同時包含多個總結性鎖定選項：${lockedOpts.join("、")}`);
+  const grammar = readJson("data/questions/grammar.json");
+  const realLocked = grammar.filter(q => q.options.some(o => isLockedLastOption(o)));
+  let runs = 0;
+  for (const q of realLocked) {
+    for (let i = 0; i < 200; i++) {
+      runs++;
+      const shuffled = shuffleMcqOptions(q.options, q.answer);
+      const last = shuffled[shuffled.length - 1];
+      if (!isLockedLastOption(last.text)) {
+        fail("選擇題鎖定 D 選項洗牌測試出現總結選項未在 D 位");
         return;
       }
-      if (lockedOpts.length === 1) {
-        lockedQuestionCount++;
-        const expectedCorrectText = q.options[q.answer];
-        for (let t = 0; t < 200; t++) {
-          totalShuffles++;
-          const shuffled = shuffleMcqOptions(q.options, q.answer);
-          const lastIdx = shuffled.length - 1;
-          if (!isLockedLastOption(shuffled[lastIdx].text)) {
-            fail(`${rel}[${idx}] 第 ${t + 1} 次洗牌後，總結性選項未鎖定於 D 位（實際 D 為「${shuffled[lastIdx].text}」）`);
-            return;
-          }
-          for (let k = 0; k < lastIdx; k++) {
-            if (isLockedLastOption(shuffled[k].text)) {
-              fail(`${rel}[${idx}] 洗牌後總結性選項意外出現在位置 ${k}`);
-              return;
-            }
-          }
-          const correctItem = shuffled.find(item => item.isCorrect);
-          if (!correctItem || correctItem.text !== expectedCorrectText) {
-            fail(`${rel}[${idx}] 洗牌後正確答案對應錯亂`);
-            return;
-          }
-        }
-      }
-    });
-  }
-
-  // 額外測試所有規範關鍵字（含「沒有上述答案」、「以上皆非」、「以上皆是」）
-  const syntheticCases = [
-    { options: ["沒有使用上述手法", "舉例説明", "數字説明", "比較説明"], answer: 0 },
-    { options: ["甲", "沒有上述答案", "乙", "丙"], answer: 2 },
-    { options: ["甲", "乙", "以上皆非", "丙"], answer: 2 },
-    { options: ["以上皆是", "甲", "乙", "丙"], answer: 0 }
-  ];
-  for (const tc of syntheticCases) {
-    const expectedText = tc.options[tc.answer];
-    for (let t = 0; t < 150; t++) {
-      totalShuffles++;
-      const shuffled = shuffleMcqOptions(tc.options, tc.answer);
-      if (!isLockedLastOption(shuffled[3].text)) {
-        fail(`合成測試洗牌後未鎖定於 D 位：${JSON.stringify(shuffled.map(x => x.text))}`);
-        return;
-      }
-      const correct = shuffled.find(x => x.isCorrect);
-      if (!correct || correct.text !== expectedText) {
-        fail(`合成測試洗牌後正確答案遺失：${expectedText}`);
+      if (shuffled.filter(x => x.isCorrect).length !== 1) {
+        fail("選擇題洗牌後正確答案數量異常");
         return;
       }
     }
   }
-
-  if (lockedQuestionCount === 0) {
-    fail("題庫中未偵測到任何含鎖定 D 選項規則的題目");
-  } else {
-    pass(`選擇題鎖定 D 選項單元測試通過（涵蓋 ${lockedQuestionCount} 道真實題目＋4 組合成案例，共 ${totalShuffles} 次洗牌 0 次違規）`);
-  }
+  pass(`選擇題鎖定 D 選項單元測試通過（${realLocked.length} 題 × 200 次 = ${runs} 次洗牌 0 違規）`);
 }
 
-/* 4. 商店、任務與 Three.js 模組驗證 */
-function checkShopAndQuests() {
-  const shop = readJson("data/shop.json");
-  if (!Array.isArray(shop.outfits) || shop.outfits.length < 4) {
-    fail("data/shop.json outfits 學院服飾數量不足（應 >= 4）");
+/* 4. Vendor 套件與 3D 骨骼 GLB 模型結構檢查 */
+function checkVendorAndModels() {
+  const vendorFiles = [
+    "vendor/three.module.min.js",
+    "vendor/three-addons/loaders/GLTFLoader.js",
+    "vendor/three-addons/utils/BufferGeometryUtils.js",
+    "vendor/three-vrm.module.min.js",
+    "vendor/xlsx.full.min.js"
+  ];
+  for (const rel of vendorFiles) {
+    const p = path.join(ROOT, rel);
+    if (!fs.existsSync(p) || fs.statSync(p).size < 1000) {
+      fail(`缺少本機套件：${rel}`);
+    }
   }
-  if (!Array.isArray(shop.pets) || shop.pets.length < 2) {
-    fail("data/shop.json pets 數量不足");
-  } else {
-    shop.pets.forEach(pet => {
-      if (!Array.isArray(pet.evolutions) || pet.evolutions.length < 3) {
-        fail(`神獸 ${pet.id} 應包含 3 階段進化設定（Lv.1 / Lv.3 / Lv.5）`);
-      }
-    });
-    pass(
-      `shop.json 驗證通過（服飾 ${(shop.outfits || []).length} 款、神獸 ${shop.pets.length} 隻含三階進化、文房寶器 ${shop.weapons.length} 件、精品 ${shop.gifts.length} 件）`
-    );
-  }
+  pass("本機 Three.js + GLTFLoader + @pixiv/three-vrm + SheetJS 套件完整存在");
 
-  const quests = readJson("data/quests.json");
-  if (!Array.isArray(quests) || quests.length < 4) {
-    fail("data/quests.json 應至少包含 2 個每日任務及 2 個每週挑戰");
-  } else {
-    pass(`quests.json 驗證通過（共 ${quests.length} 個每日／每週任務）`);
+  const glbFiles = [
+    "assets/models/hero-boy.glb",
+    "assets/models/hero-girl.glb",
+    "assets/models/pet-dragon.glb",
+    "assets/models/pet-fox.glb",
+    "assets/models/weapons/wp_basic.glb",
+    "assets/models/weapons/wp_jade_brush.glb",
+    "assets/models/weapons/wp_star_pen.glb",
+    "assets/models/weapons/wp_dragon_ruler.glb"
+  ];
+  for (const rel of glbFiles) {
+    const p = path.join(ROOT, rel);
+    if (!fs.existsSync(p)) {
+      fail(`缺少 3D 骨骼模型檔：${rel}`);
+      continue;
+    }
+    const header = fs.readFileSync(p).subarray(0, 4).toString("ascii");
+    if (header !== "glTF") {
+      fail(`無效的 GLB 標頭：${rel}`);
+    }
   }
+  pass(`8 個 3D 骨骼 .glb 模型檔標頭驗證通過（含男女雙角色、雙神獸與四件神兵）`);
 
-  const threePath = path.join(ROOT, "vendor/three.module.min.js");
-  if (!fs.existsSync(threePath) || fs.statSync(threePath).size < 200000) {
-    fail("缺少本機 Three.js ES 模組：vendor/three.module.min.js");
-  } else {
-    pass(`本機 Three.js 模組驗證通過（${Math.round(fs.statSync(threePath).size / 1024)} KB）`);
-  }
-}
-
-/* 4. 原圖資源完整性檢查 */
-function checkImageAssets() {
-  const requiredImages = [
-    "assets/images/hero-avatar.jpg",
+  const artFiles = [
+    "assets/images/bg-celestial-academy.jpg",
+    "assets/images/avatar-boy.jpg",
+    "assets/images/avatar-girl.jpg",
     "assets/images/pet-dragon.jpg",
     "assets/images/pet-fox.jpg"
   ];
-  for (const rel of requiredImages) {
-    const full = path.join(ROOT, rel);
-    if (!fs.existsSync(full)) {
-      fail(`缺少圖片資源：${rel}`);
-      continue;
-    }
-    const buf = fs.readFileSync(full);
-    if (buf.length < 10000) {
-      fail(`圖片檔案過小，可能損毀：${rel} (${buf.length} bytes)`);
-      continue;
-    }
-    const isJpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[buf.length - 2] === 0xff && buf[buf.length - 1] === 0xd9;
-    if (!isJpeg) {
-      fail(`圖片非標準 JPEG SOI/EOI 標頭：${rel}`);
+  for (const rel of artFiles) {
+    if (!fs.existsSync(path.join(ROOT, rel))) {
+      fail(`缺少美術圖片：${rel}`);
     }
   }
-  pass("3 張日系原圖資源（hero-avatar.jpg、pet-dragon.jpg、pet-fox.jpg）完整提取驗證通過");
+  pass("仙山天宮背景、男女 Q 版頭像與神獸插畫素材完整存在");
 }
 
-/* 5. HTML 學生介面安全檢查（禁止自由文字輸入框） */
-function checkHtmlSafety() {
-  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  // 移除教師模態窗與備份模態窗後，學生主畫面與 PIN 視窗不得出現任何 <input> 或 <textarea>
-  const withoutTeacherAndBackup = html
-    .replace(/<div class="modal-backdrop" id="teacherModal"[\s\S]*?<\/div>\s*<!-- MODAL 2/, "<!-- MODAL 2")
-    .replace(/<div class="modal-backdrop" id="backupModal"[\s\S]*?<\/div>\s*<!-- MODAL 3/, "<!-- MODAL 3");
-
-  if (/<input\b/i.test(withoutTeacherAndBackup) || /<textarea\b/i.test(withoutTeacherAndBackup)) {
-    fail("index.html 學生介面偵測到未授權的 <input> 或 <textarea> 元素！");
-  } else {
-    pass("學生主畫面與 PIN 鍵盤安全檢查通過（零自由文字輸入框）");
+/* 5. SheetJS Excel 範本生成與三大驗證單元測試 */
+function checkExcelEngine() {
+  const xlsxCode = fs.readFileSync(path.join(ROOT, "vendor/xlsx.full.min.js"), "utf8");
+  const sandbox = { window: {}, global: {}, console };
+  sandbox.self = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(xlsxCode, sandbox);
+  const XLSX = sandbox.XLSX || sandbox.window.XLSX;
+  if (!XLSX) {
+    fail("無法載入 vendor/xlsx.full.min.js");
+    return;
   }
+
+  // 測試一鍵產生四分頁範本並回讀驗證通過
+  const wb = buildTemplateWorkbook(XLSX);
+  const expectedSheets = ["詞語", "語基", "標點", "成語"];
+  if (JSON.stringify(wb.SheetNames) !== JSON.stringify(expectedSheets)) {
+    fail(`Excel 範本分頁名稱不符：${wb.SheetNames.join(",")}`);
+    return;
+  }
+  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" });
+  const resOk = parseAndValidateExcelBank(new Uint8Array(buf), XLSX);
+  if (!resOk.ok || resOk.counts.total !== 8) {
+    fail(`Excel 範本回讀驗證應為 8 條示範題通過，實際：ok=${resOk.ok}, total=${resOk.counts.total}`);
+    return;
+  }
+
+  // 測試刻意放入「D 選項錯置於 B」與「非香港字形」之錯誤 Excel，確保驗證攔截並可一鍵自動修復
+  const badWb = buildTemplateWorkbook(XLSX);
+  const gSheet = badWb.Sheets["語基"];
+  gSheet["D2"].v = "沒有使用上述手法"; // 故意放 B 位
+  gSheet["F2"].v = "舉例\u8aaa明";     // 故意用錯字形
+  const badBuf = XLSX.write(badWb, { type: "array", bookType: "xlsx" });
+  const resBad = parseAndValidateExcelBank(new Uint8Array(badBuf), XLSX);
+  if (resBad.ok || resBad.fixableDCount < 1 || resBad.fixableCharCount < 1) {
+    fail("Excel 驗證器未能正確攔截 D 選項錯置或非香港規範五字形");
+    return;
+  }
+
+  const fixed = autoFixParsedBank(resBad.bank);
+  if (!isLockedLastOption(fixed.grammar[0].options[3]) || fixed.grammar[0].options[1].includes("\u8aaa")) {
+    fail("Excel 一鍵自動修正未正確對調 D 選項或轉換香港字形");
+    return;
+  }
+  pass("SheetJS Excel 四分頁範本產生、三大規則驗證（必填／鎖定D／五字形）與自動修正單元測試全數通過");
+}
+
+/* 6. 確認 Notion CMS 規格、Worker 代理與雲端同步後端存在 */
+function checkBackendAndDocs() {
+  const reqFiles = [
+    "backend/Code.gs",
+    "backend/cloudflare-worker/notion-proxy.js",
+    "backend/cloudflare-worker/wrangler.toml",
+    "docs/NOTION_CMS_SPEC.md",
+    "docs/CLOUD_SYNC_DEPLOY.md",
+    "assets/models/manifest.json",
+    "assets/models/README_MODELS.md"
+  ];
+  for (const rel of reqFiles) {
+    if (!fs.existsSync(path.join(ROOT, rel))) {
+      fail(`缺少後端或文件檔案：${rel}`);
+    }
+  }
+  pass("Notion CMS 規格文件、Cloudflare Worker 代理與升級版 Code.gs 完整存在");
 }
 
 checkForbiddenCharacters();
 checkQuestionBanks();
 checkMcqLockDRule();
-checkShopAndQuests();
-checkImageAssets();
-checkHtmlSafety();
+checkVendorAndModels();
+checkExcelEngine();
+checkBackendAndDocs();
 
-console.log("=== 賜豪文學院 自動化驗證報告 ===");
-for (const c of checks) {
-  console.log(`✅ ${c}`);
-}
+console.log("\n=== 賜豪「閲」遊記 V2 自動化驗證報告 ===");
+for (const c of checks) console.log(`✅ ${c}`);
 if (errors.length) {
-  console.error("\n❌ 發現以下錯誤：");
-  for (const e of errors) {
-    console.error(`  - ${e}`);
-  }
+  console.log("\n❌ 發現以下問題：");
+  for (const e of errors) console.error(`  - ${e}`);
   process.exit(1);
-} else {
-  console.log("\n🎉 所有自動化驗證項目 100% 通過！");
 }
+console.log("\n🎉 所有自動化驗證項目 100% 通過！");

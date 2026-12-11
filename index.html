@@ -1,355 +1,645 @@
 <!DOCTYPE html>
-<html lang="zh-Hant-HK">
+<html lang="zh-Hant-HK" data-theme="celestial">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>賜豪文學院｜4A 中文勇者試煉</title>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>賜豪「閲」遊記｜保良局王賜豪（田心谷）小學 4A 中文互動遊戲</title>
   <link rel="stylesheet" href="styles/themes.css" />
   <link rel="stylesheet" href="styles/main.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.min.js",
+      "three/addons/": "./vendor/three-addons/",
+      "@pixiv/three-vrm": "./vendor/three-vrm.module.min.js"
+    }
+  }
+  </script>
+  <script src="vendor/xlsx.full.min.js" defer></script>
 </head>
 <body>
-  <div class="app-shell">
-    <!-- TOP BAR -->
-    <header class="topbar">
-      <div class="brand">
-        <img class="brand-avatar" src="assets/images/hero-avatar.jpg" alt="4A 班徽主角" />
-        <div>
-          <div class="brand-title">
-            賜豪文學院
-            <span class="school-badge">保良局王賜豪（田心谷）小學・4A</span>
-          </div>
-          <div class="brand-sub">2026–2027 第二學期中文勇者試煉</div>
+  <!-- 全屏仙山天宮書院背景＋飄落光點粒子 -->
+  <div class="world-backdrop" aria-hidden="true"></div>
+  <canvas id="particlesCanvas" aria-hidden="true"></canvas>
+
+  <!-- ====================================================================
+       畫面 1：學生個人帳户登入（無公開註冊，由教師開立 4A01–4A30）
+       ==================================================================== -->
+  <section id="screen-login" class="screen-layer active" aria-label="學生個人帳户登入">
+    <button type="button" class="btn-jade login-teacher-corner" id="loginTeacherBtn" title="教師管理後台">⚙️ 教師後台</button>
+
+    <div class="login-shell jade-glass">
+      <div class="login-header">
+        <h1 class="game-logo-title">賜豪「閲」遊記</h1>
+        <div class="school-crest-row">
+          <span>🏛️ 保良局王賜豪（田心谷）小學・4A 中文科</span>
+        </div>
+        <div class="login-notice-pill">
+          由中文科教師預先開立帳户・不設公開註冊・支援跨 iPad 雲端同步
         </div>
       </div>
 
-      <div class="topbar-controls">
-        <label class="student-pill" for="studentSelect" title="選擇學號（4A01–4A30）">
-          <span>🎒</span>
-          <select id="studentSelect" class="student-select" aria-label="選擇學號"></select>
-          <span id="headerPinIndicator" class="pin-indicator" aria-hidden="true"></span>
-        </label>
-        <div class="coin-pill" title="賜豪幣餘額">
-          <span>💰</span>
-          <span id="headerCoins">0</span>
+      <div class="login-field">
+        <label for="loginStudentSelect">🎒 選擇你的 4A 學號</label>
+        <select id="loginStudentSelect" class="login-select" aria-label="選擇學號"></select>
+      </div>
+
+      <div class="login-field">
+        <label for="loginPasswordInput">🔐 輸入 4–6 位數字密碼（預設如 4A01 為 0401）</label>
+        <input
+          type="password"
+          id="loginPasswordInput"
+          class="login-input"
+          inputmode="numeric"
+          maxlength="6"
+          autocomplete="off"
+          placeholder="請點擊下方鍵盤或輸入 4–6 位密碼"
+        />
+      </div>
+
+      <div class="login-numpad" id="loginNumpad" aria-label="觸控數字鍵盤">
+        <button type="button" class="num-key" data-digit="1">1</button>
+        <button type="button" class="num-key" data-digit="2">2</button>
+        <button type="button" class="num-key" data-digit="3">3</button>
+        <button type="button" class="num-key" data-digit="4">4</button>
+        <button type="button" class="num-key" data-digit="5">5</button>
+        <button type="button" class="num-key" data-digit="6">6</button>
+        <button type="button" class="num-key" data-digit="7">7</button>
+        <button type="button" class="num-key" data-digit="8">8</button>
+        <button type="button" class="num-key" data-digit="9">9</button>
+        <button type="button" class="num-key" id="loginClearBtn" style="font-size:0.9rem;">清空</button>
+        <button type="button" class="num-key" data-digit="0">0</button>
+        <button type="button" class="num-key" id="loginBackspaceBtn" aria-label="退格">⌫</button>
+      </div>
+
+      <div id="loginErrorMsg" class="login-error" role="alert"></div>
+
+      <button type="button" class="btn-gold" id="loginSubmitBtn" style="width:100%;min-height:52px;font-size:1.08rem;">
+        ✨ 踏入賜豪書院・立即登入
+      </button>
+
+      <div class="login-footer-hint" id="loginSyncHint">
+        本機開箱即用模式（教師可於右上角 ⚙️ 接駁雲端跨 iPad 同步）
+      </div>
+    </div>
+  </section>
+
+  <!-- ====================================================================
+       畫面 2：首次登入「入學登記」男／女 3D 角色形象選擇
+       ==================================================================== -->
+  <section id="screen-onboarding" class="screen-layer" aria-label="入學登記角色選擇">
+    <div class="onboarding-shell jade-glass">
+      <div class="school-crest-row" style="margin-bottom:8px;">
+        <span>📜 歡迎 <strong id="onboardStudentId">4A01</strong> 辦理入學登記</span>
+      </div>
+      <h2 class="game-logo-title" style="font-size:1.95rem;">選擇你的 3D 仙途形象</h2>
+      <p style="margin:6px 0 0;font-size:0.9rem;color:var(--text-light-muted);">
+        請挑選一位代表你的 Q 版 3D 角色，系統將永久記錄於個人檔案（老師亦可於後台協助重選）
+      </p>
+
+      <div class="onboarding-grid">
+        <div class="gender-choice-card selected" id="chooseBoyCard" data-gender="boy" role="button" tabindex="0">
+          <div class="gender-3d-preview" id="onboardBoyMount"></div>
+          <div class="gender-card-head">
+            <img class="gender-mini-avatar" src="assets/images/avatar-boy.jpg" alt="男同學頭像" />
+            <div style="text-align:left;">
+              <div style="font-size:1.08rem;font-weight:900;color:#ffe699;">男同學・書院少俠</div>
+              <div style="font-size:0.8rem;color:var(--text-light-muted);">手持神筆、英氣滿滿的賜豪少俠</div>
+            </div>
+          </div>
         </div>
-        <button type="button" class="icon-btn" id="soundToggleBtn" title="開關音效" aria-label="開關音效">🔊</button>
-        <button type="button" class="icon-btn" id="themeCycleBtn" title="切換主題色系" aria-label="切換主題色系">🎨</button>
-        <button type="button" class="icon-btn" id="teacherBtn" title="教師設定與題庫管理" aria-label="教師設定與題庫管理">⚙️</button>
+
+        <div class="gender-choice-card" id="chooseGirlCard" data-gender="girl" role="button" tabindex="0">
+          <div class="gender-3d-preview" id="onboardGirlMount"></div>
+          <div class="gender-card-head">
+            <img class="gender-mini-avatar" src="assets/images/avatar-girl.jpg" alt="女同學頭像" />
+            <div style="text-align:left;">
+              <div style="font-size:1.08rem;font-weight:900;color:#ffe699;">女同學・靈韻仙童</div>
+              <div style="font-size:0.8rem;color:var(--text-light-muted);">溫潤靈巧、才思敏捷的書院仙童</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="btn-gold" id="confirmGenderBtn" style="min-width:280px;min-height:54px;font-size:1.08rem;">
+        🌟 確認形象・進入賜豪「閲」遊記
+      </button>
+    </div>
+  </section>
+
+  <!-- ====================================================================
+       畫面 3：全屏《賜豪「閲」遊記》手遊主大廳（三區無縫構圖）
+       ==================================================================== -->
+  <section id="screen-lobby" class="screen-layer" aria-label="賜豪閲遊記主大廳">
+    <!-- 上方 HUD：左上狀態卡 ＋ 右上校名標題與捷徑 -->
+    <header class="lobby-top-row">
+      <div class="hud-status-card jade-glass">
+        <div class="hud-avatar-wrap">
+          <img id="hudAvatarImg" class="hud-avatar-img" src="assets/images/avatar-boy.jpg" alt="學童頭像" />
+          <span class="hud-lv-shield" id="hudLevelBadge">Lv.1</span>
+        </div>
+        <div class="hud-player-meta">
+          <div class="hud-title-line">
+            <span class="hud-rank-name" id="hudRankName">見習書童</span>
+            <span class="hud-student-tag" id="hudStudentTag">4A01</span>
+          </div>
+          <div class="hud-xp-row">
+            <span>修為：<strong id="hudXpText">0 / 100</strong></span>
+            <span>連擊：<strong id="hudBestCombo">0</strong></span>
+          </div>
+          <div class="hud-xp-bar" aria-label="修為經驗值進度條">
+            <div class="hud-xp-fill" id="hudXpFill"></div>
+          </div>
+          <div class="hud-coins-row">
+            <span>💎 賜豪幣：<strong id="hudCoins">40</strong></span>
+            <span class="hud-pet-mini" id="hudPetTag">🐉 未領養神獸</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-right-cluster">
+        <div class="hud-brand-banner">
+          <div class="hud-title-badge">
+            <div class="hud-title-main">賜豪「閲」遊記</div>
+          </div>
+          <div class="hud-school-box">
+            <svg class="school-emblem-svg" viewBox="0 0 64 64" aria-hidden="true">
+              <path d="M32 4 L56 14 V33 C56 47 45 56 32 60 C19 56 8 47 8 33 V14 Z" fill="#991b1b" stroke="#f6cf6b" stroke-width="3.5"/>
+              <path d="M32 11 L49 18 V32 C49 42 41 49 32 53 C23 49 15 42 15 32 V18 Z" fill="#1e3a5f" stroke="#fde68a" stroke-width="1.5"/>
+              <text x="32" y="38" text-anchor="middle" fill="#ffe699" font-size="18" font-weight="900">賜</text>
+            </svg>
+            <div class="hud-school-text">
+              保良局王賜豪<br />（田心谷）小學
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-utility-row">
+          <button type="button" class="hud-icon-circle" id="soundToggleBtn" title="開關音效" aria-label="開關音效">🔊</button>
+          <button type="button" class="hud-icon-circle" id="themeCycleBtn" title="切換學院主題" aria-label="切換學院主題">🎨</button>
+          <button type="button" class="hud-icon-circle" id="teacherBtn" title="教師管理後台" aria-label="教師管理後台">⚙️</button>
+          <button type="button" class="hud-icon-circle" id="logoutBtn" title="登出切換帳户" aria-label="登出切換帳户">🚪</button>
+        </div>
+
+        <div class="hud-side-badges">
+          <button type="button" class="hud-trophy-btn" id="openLeaderboardBtn" title="查看 4A 班龍虎榜">
+            <span class="hud-trophy-icon">🏆</span>
+            <span>龍虎榜</span>
+          </button>
+          <div class="hud-rank-mini jade-glass" id="hudClassRank">4A 班榜：計算中</div>
+        </div>
       </div>
     </header>
 
-    <!-- NAVIGATION TABS -->
-    <nav class="nav-tabs" aria-label="主選單">
-      <button type="button" class="nav-tab active" data-tab="arena">⚔️ 試煉大廳</button>
-      <button type="button" class="nav-tab" data-tab="profile">📒 賜豪存摺</button>
-      <button type="button" class="nav-tab" data-tab="shop">🏯 寶物閣</button>
-      <button type="button" class="nav-tab" data-tab="leaderboard">🏆 4A 龍虎榜</button>
-    </nav>
-
-    <!-- VIEW 1: ARENA -->
-    <section id="view-arena" class="view-section active">
-      <!-- HERO CARD WITH 3D CHIBI AVATAR STAGE -->
-      <div class="hero-card">
-        <div class="hero-avatar-host" id="arenaAvatarHost">
-          <div class="avatar3d-stage-box" id="avatar3dStageBox">
-            <div class="avatar3d-canvas-wrap" id="avatar3dMount"></div>
-            <div class="avatar2d-fallback" id="avatar2dFallback" style="display:none;">
-              <img class="hero-avatar" src="assets/images/hero-avatar.jpg" alt="4A 中文勇者" />
-            </div>
-            <span class="hero-level-badge" id="heroLevelBadge">Lv.1</span>
-            <div class="avatar3d-toolbar">
-              <span class="avatar3d-hint">↔ 滑動 360° 旋轉</span>
-              <div class="avatar3d-actions">
-                <button type="button" class="avatar3d-mini-btn" id="avatarResetBtn" title="重置正面視角" aria-label="重置正面視角">↺</button>
-                <button type="button" class="avatar3d-mini-btn" id="avatarJumpBtn" title="慶祝跳躍" aria-label="慶祝跳躍">✨</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="hero-info">
-          <h2>
-            <span id="heroStudentId">4A01</span>
-            <span class="rank-tag" id="heroTitleTag">見習書童</span>
-          </h2>
-          <div class="xp-bar-wrap" aria-label="經驗值進度條">
-            <div class="xp-bar-fill" id="heroXpFill" style="width:0%"></div>
-          </div>
-          <div class="hero-meta">
-            <span>✨ 經驗值：<strong id="heroXpText">0 / 100</strong></span>
-            <span>🔥 最高連擊：<strong id="heroBestCombo">0</strong></span>
-            <span>👘 學院服飾：<strong id="heroOutfitName">賜豪學院制服</strong></span>
-            <span>🖌️ 文房寶器：<strong id="heroWeaponName">木製練習筆</strong></span>
-          </div>
-        </div>
-
-        <div class="equipped-pet-box" id="heroPetBox">
-          <div class="pet-avatar-frame">
-            <img class="equipped-pet-img" id="heroPetImg" src="assets/images/pet-dragon.jpg" alt="守護神獸" />
-          </div>
-          <div>
-            <div style="font-size:0.74rem;color:var(--text-muted);font-weight:700;">守護神獸</div>
-            <div style="font-weight:800;font-size:0.95rem;" id="heroPetName">尚未領養</div>
-            <div style="font-size:0.75rem;color:var(--accent-primary);" id="heroPetBuff">前往寶物閣領養神獸！</div>
+    <!-- 中央大型 3D 角色展示舞台（無邊界融入天宮背景） -->
+    <main class="lobby-center-stage">
+      <div class="stage-host-wrap" id="lobbyAvatarHost">
+        <div class="avatar3d-stage-box" id="avatar3dStageBox">
+          <div class="avatar3d-canvas-wrap" id="avatar3dMount"></div>
+          <div class="avatar2d-fallback" id="avatar2dFallback">
+            <img id="fallbackAvatarImg" src="assets/images/avatar-boy.jpg" alt="4A 學童形象" />
           </div>
         </div>
       </div>
 
-      <!-- DAILY & WEEKLY QUEST STRIP -->
-      <div class="quest-panel" id="questPanel">
-        <div class="quest-header">
-          <h3>📜 每日任務與每週挑戰</h3>
-          <span style="font-size:0.78rem;color:var(--text-muted);">達標即可點擊領取額外賜豪幣與經驗值</span>
+      <div class="stage-floating-pills">
+        <button type="button" class="stage-pill-btn" id="avatarSpinBtn">🔄 360° 旋轉</button>
+        <button type="button" class="stage-pill-btn" id="quickDressBtn">👘 更換裝備</button>
+        <button type="button" class="stage-pill-btn" id="avatarResetBtn" title="重置正面視角">↺ 重置</button>
+        <button type="button" class="stage-pill-btn" id="avatarJumpBtn" title="觸發歡呼動作">✨ 歡呼</button>
+      </div>
+    </main>
+
+    <!-- 下方 HUD：左下任務與靈山傳書 ＋ 右下立體圓形操作塢與取經出征 -->
+    <footer class="lobby-bottom-row">
+      <div class="bottom-left-stack">
+        <button type="button" class="lobby-quest-card jade-glass" id="openQuestsBtn">
+          <div class="quest-card-top">
+            <span class="quest-card-tag">📅 每日任務與挑戰</span>
+            <span class="quest-claim-dot" id="questClaimDot" style="display:none;">可領獎！</span>
+          </div>
+          <div class="quest-card-desc" id="lobbyQuestSummary">載入今日任務中...</div>
+          <div class="quest-progress-bar">
+            <div class="quest-progress-fill" id="lobbyQuestFill" style="width:0%"></div>
+          </div>
+        </button>
+
+        <div class="announcement-banner" id="announcementBanner">
+          <span class="announcement-badge">📢 靈山傳書</span>
+          <span class="announcement-text" id="announcementText">學校最新活動：4A 中文科「閲」遊挑戰週現已開始！</span>
+          <button type="button" class="announcement-close" id="closeAnnouncementBtn" aria-label="關閉公告">✕</button>
         </div>
-        <div class="quest-grid" id="questGrid"></div>
       </div>
 
-      <!-- MODE SELECTOR (4 CORE + 2 EXTENSIBLE SLOTS) -->
+      <div class="bottom-right-dock">
+        <button type="button" class="dock-orb-btn" id="openModesDockBtn">
+          <span class="dock-orb-circle">🎮</span>
+          <span class="dock-orb-label">趣味遊戲</span>
+        </button>
+        <button type="button" class="dock-orb-btn" id="openShopDockBtn">
+          <span class="dock-orb-circle">🧰</span>
+          <span class="dock-orb-label">天宮寶庫</span>
+        </button>
+        <button type="button" class="dock-orb-btn" id="openProfileDockBtn">
+          <span class="dock-orb-circle">👘</span>
+          <span class="dock-orb-label">裝備庫</span>
+        </button>
+        <button type="button" class="cta-expedition-btn" id="openBattleBtn">
+          <span class="cta-expedition-icon">🐉</span>
+          <span class="cta-expedition-title">取經出征</span>
+          <span class="cta-expedition-sub">開始試煉</span>
+        </button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- ====================================================================
+       覆蓋層 1：取經出征（試煉模式選擇與答題戰場）
+       ==================================================================== -->
+  <div class="overlay-view" id="overlay-arena" role="dialog" aria-modal="true" aria-label="試煉出征">
+    <div class="overlay-panel">
+      <div class="overlay-header">
+        <h3 class="overlay-title">🐉 取經出征・4A 中文試煉模式</h3>
+        <button type="button" class="btn-light" data-close-overlay="overlay-arena">← 返回大廳</button>
+      </div>
+
       <div id="modeSelector" class="mode-grid"></div>
 
-      <!-- GAMEPLAY STAGE -->
       <div id="gameStage" class="stage-card" style="display:none;">
         <div class="stage-hud">
           <div class="hud-pills">
             <span class="hud-pill" id="stageModeLabel">模式</span>
             <span class="hud-pill" id="stageProgress">第 1 / 5 題</span>
             <span class="hud-pill combo" id="stageCombo">🔥 連擊 x0</span>
-            <span class="hud-pill" id="stageEarned">💰 +0</span>
+            <span class="hud-pill" id="stageEarned">💎 +0</span>
           </div>
-          <button type="button" class="btn-secondary" id="exitGameBtn">← 返回大廳</button>
+          <button type="button" class="btn-light" id="exitGameBtn">← 返回選關</button>
         </div>
 
         <div id="questionArea"></div>
 
         <div id="feedbackBox" class="feedback-box" role="status" aria-live="polite">
-          <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px;" id="feedbackTitle"></div>
-          <div style="font-size:0.92rem;color:var(--text-main);" id="feedbackExplain"></div>
+          <div style="font-weight:900;font-size:1.05rem;margin-bottom:4px;" id="feedbackTitle"></div>
+          <div style="font-size:0.92rem;color:#292524;" id="feedbackExplain"></div>
           <div style="margin-top:12px;">
-            <button type="button" class="btn-primary" id="nextQuestionBtn">下一題 →</button>
+            <button type="button" class="btn-gold" id="nextQuestionBtn">下一題 →</button>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- VIEW 2: PASSBOOK & INVENTORY -->
-    <section id="view-profile" class="view-section">
-      <div class="grid-2">
-        <div class="panel-card">
-          <h3 class="panel-title">
-            <span>📒 我的賜豪存摺明細</span>
-            <span style="font-size:0.78rem;color:var(--text-muted);font-weight:600;">自動儲存在本機</span>
-          </h3>
-          <div class="ledger-list" id="ledgerList"></div>
-        </div>
-
-        <div class="panel-card">
-          <h3 class="panel-title">🎒 我的收藏室與安全保護</h3>
-          <p style="font-size:0.86rem;color:var(--text-muted);margin-top:0;">
-            已擁有服飾：<strong id="ownedOutfitsCount">0</strong> 套｜神獸：<strong id="ownedPetsCount">0</strong> 隻｜文房寶器：<strong id="ownedWeaponsCount">0</strong> 件｜學院精品：<strong id="ownedGiftsCount">0</strong> 件
-          </p>
-          <div id="inventoryPreview" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;"></div>
-
-          <hr style="border:none;border-top:1.5px dashed var(--border-color);margin:14px 0;" />
-
-          <h4 style="margin:0 0 6px;font-size:0.95rem;">🔒 選設 4 位數字 PIN 碼（共用 iPad 防誤選）</h4>
-          <p id="pinStatusText" style="font-size:0.82rem;color:var(--text-muted);margin:0 0 10px;"></p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-            <button type="button" class="btn-secondary" id="pinManageBtn">設定 4 位數字 PIN 碼</button>
-            <button type="button" class="btn-secondary" id="pinRemoveBtn" style="display:none;color:#E11D48;border-color:#FDA4AF;">移除 PIN 碼</button>
-          </div>
-
-          <hr style="border:none;border-top:1.5px dashed var(--border-color);margin:14px 0;" />
-
-          <h4 style="margin:0 0 6px;font-size:0.95rem;">💾 跨裝置存檔備份碼（換 iPad 用）</h4>
-          <p style="font-size:0.8rem;color:var(--text-muted);margin:0 0 10px;">
-            如在學校不同 iPad 或家中電腦遊玩，可複製備份碼貼上還原進度。
-          </p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn-secondary" id="exportBackupBtn">📋 產生我的備份碼</button>
-            <button type="button" class="btn-secondary" id="openBackupBtn">📥 貼上備份碼還原</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- VIEW 3: SHOP WITH LIVE 3D DRESS-UP STAGE -->
-    <section id="view-shop" class="view-section">
-      <div class="panel-card">
-        <div class="panel-title">
-          <span>🏯 賜豪寶物閣・3D 即時試穿換裝</span>
-          <span class="coin-pill">💰 <span id="shopCoins">0</span></span>
-        </div>
-        <div class="shop-tabs">
-          <button type="button" class="shop-tab active" data-shop="outfits">👘 學院服飾</button>
-          <button type="button" class="shop-tab" data-shop="pets">🐉 守護神獸（可進化）</button>
-          <button type="button" class="shop-tab" data-shop="weapons">🖌️ 文房寶器</button>
-          <button type="button" class="shop-tab" data-shop="gifts">🎁 學院精品</button>
-        </div>
-        <div class="shop-layout">
-          <div class="shop-preview-pane">
-            <div class="shop-avatar-host" id="shopAvatarHost"></div>
-            <div class="shop-equipped-summary" id="shopEquippedSummary">
-              換裝即時預覽：點擊右側商品即可即時穿戴！
-            </div>
-          </div>
-          <div class="shop-grid" id="shopGrid"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- VIEW 4: LEADERBOARD -->
-    <section id="view-leaderboard" class="view-section">
-      <div class="panel-card">
-        <div class="panel-title">
-          <span>🏆 4A 班中文勇者龍虎榜</span>
-          <div class="lb-actions">
-            <span class="school-badge" id="leaderboardBadge">本機離線模式</span>
-            <button type="button" class="btn-secondary" id="refreshLeaderboardBtn">🔄 刷新榜單</button>
-          </div>
-        </div>
-        <p style="font-size:0.84rem;color:var(--text-muted);margin-top:0;">
-          為保障私隱，榜單僅顯示固定學號（4A01–4A30）、稱號、經驗值與最高連擊，嚴禁顯示學生姓名或自由文字。老師可於右上角 ⚙️ 接駁 Google Sheets 雲端全班龍虎榜。
-        </p>
-        <div class="table-wrap">
-          <table class="lb-table">
-            <thead>
-              <tr>
-                <th>排名</th>
-                <th>學號</th>
-                <th>勇者稱號</th>
-                <th>總經驗值</th>
-                <th>最高連擊</th>
-              </tr>
-            </thead>
-            <tbody id="leaderboardBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-  </div>
-
-  <!-- MODAL 1: TEACHER SETTINGS & QUESTION BANK EDITOR -->
-  <div class="modal-backdrop" id="teacherModal" role="dialog" aria-modal="true" aria-labelledby="teacherModalTitle">
-    <div class="modal-box">
-      <div class="modal-header">
-        <h3 id="teacherModalTitle">⚙️ 教師設定與題庫管理</h3>
-        <button type="button" class="icon-btn" data-close-modal="teacherModal" aria-label="關閉">✕</button>
-      </div>
-
-      <p style="font-size:0.84rem;color:var(--text-muted);margin:0 0 10px;">
-        1. 視覺主題切換（日系動漫學院配色）：
-      </p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
-        <button type="button" class="btn-secondary" data-theme-choice="sakura">🌸 櫻花文苑</button>
-        <button type="button" class="btn-secondary" data-theme-choice="jade">🎋 翠竹書院</button>
-        <button type="button" class="btn-secondary" data-theme-choice="starlight">🌙 星夜藏書閣</button>
-      </div>
-
-      <p style="font-size:0.84rem;color:var(--text-muted);margin:0 0 6px;">
-        2. Google Sheets 雲端全班龍虎榜（選填 Apps Script Web App 網址，留空則為本機模式）：
-      </p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
-        <input
-          type="url"
-          id="cloudEndpointInput"
-          class="teacher-url-input"
-          placeholder="https://script.google.com/macros/s/.../exec"
-          style="flex:1;min-width:220px;"
-        />
-        <button type="button" class="btn-primary" id="saveCloudUrlBtn">儲存雲端網址</button>
-      </div>
-
-      <p style="font-size:0.84rem;color:var(--text-muted);margin:0 0 6px;">
-        3. 題庫 JSON 編輯與擴充（匯入時自動檢查結構及香港規範字形「裏、羣、峯、説、閲」；填入 <code>typo</code> 或 <code>reading</code> 即可自動解鎖對應試煉卡片）：
-      </p>
-      <textarea id="jsonEditor" class="code-area" spellcheck="false"></textarea>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-        <button type="button" class="btn-primary" id="importBankBtn">💾 套用此題庫 JSON</button>
-        <button type="button" class="btn-secondary" id="downloadBankBtn">⬇️ 下載目前題庫</button>
-        <button type="button" class="btn-secondary" id="restoreDefaultBankBtn">↩️ 還原預設題庫</button>
-      </div>
-
-      <hr style="border:none;border-top:1.5px dashed var(--border-color);margin:14px 0;" />
-
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn-secondary" id="teacherClearPinBtn">🔓 清除目前學號 PIN 碼</button>
-        <button type="button" class="btn-secondary" id="resetStudentBtn" style="color:#E11D48;border-color:#FDA4AF;">🗑️ 重設目前學號進度</button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL 2: BACKUP CODE RESTORE -->
-  <div class="modal-backdrop" id="backupModal" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle">
-    <div class="modal-box" style="max-width:520px;">
-      <div class="modal-header">
-        <h3 id="backupModalTitle">💾 賜豪存摺備份碼</h3>
-        <button type="button" class="icon-btn" data-close-modal="backupModal" aria-label="關閉">✕</button>
+  <!-- ====================================================================
+       覆蓋層 2：天宮寶庫（3D 即時試穿換裝商店）
+       ==================================================================== -->
+  <div class="overlay-view" id="overlay-shop" role="dialog" aria-modal="true" aria-label="天宮寶庫商店">
+    <div class="overlay-panel">
+      <div class="overlay-header">
+        <h3 class="overlay-title">🧰 天宮寶庫・3D 即時換裝</h3>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="hud-pill">💎 賜豪幣：<strong id="shopCoins">0</strong></span>
+          <button type="button" class="btn-light" data-close-overlay="overlay-shop">← 返回大廳</button>
+        </div>
+      </div>
+
+      <div class="shop-tabs">
+        <button type="button" class="shop-tab active" data-shop="outfits">👘 學院服飾</button>
+        <button type="button" class="shop-tab" data-shop="pets">🐉 守護神獸（可進化）</button>
+        <button type="button" class="shop-tab" data-shop="weapons">🖌️ 文房寶器</button>
+        <button type="button" class="shop-tab" data-shop="gifts">🎁 學院精品</button>
+      </div>
+
+      <div class="shop-layout">
+        <div class="shop-preview-pane">
+          <div class="shop-avatar-host" id="shopAvatarHost"></div>
+          <div class="shop-equipped-summary" id="shopEquippedSummary">
+            點擊右側商品即可於 3D 舞台即時穿戴並觸發歡呼！
+          </div>
+        </div>
+        <div class="shop-grid" id="shopGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       覆蓋層 3：裝備庫與賜豪存摺
+       ==================================================================== -->
+  <div class="overlay-view" id="overlay-profile" role="dialog" aria-modal="true" aria-label="裝備庫與賜豪存摺">
+    <div class="overlay-panel">
+      <div class="overlay-header">
+        <h3 class="overlay-title">👘 裝備庫與我的賜豪存摺</h3>
+        <button type="button" class="btn-light" data-close-overlay="overlay-profile">← 返回大廳</button>
+      </div>
+
+      <div class="grid-2">
+        <div class="sub-card">
+          <h4 style="margin:0 0 10px;">📒 賜豪存摺收支明細</h4>
+          <div class="ledger-list" id="ledgerList"></div>
+        </div>
+
+        <div class="sub-card">
+          <h4 style="margin:0 0 8px;">🎒 個人檔案與收藏統計</h4>
+          <p style="font-size:0.86rem;color:var(--text-muted);margin:0 0 10px;">
+            學號：<strong id="profileStudentId">4A01</strong>｜角色形象：<strong id="profileGenderLabel">未選擇</strong><br />
+            已擁有服飾：<strong id="ownedOutfitsCount">0</strong> 套｜神獸：<strong id="ownedPetsCount">0</strong> 隻｜神兵：<strong id="ownedWeaponsCount">0</strong> 件｜精品：<strong id="ownedGiftsCount">0</strong> 件
+          </p>
+          <div id="inventoryPreview" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;"></div>
+
+          <hr style="border:none;border-top:1.5px dashed #e2d1b3;margin:12px 0;" />
+
+          <h4 style="margin:0 0 6px;">💾 跨裝置備份碼（離線手動還原用）</h4>
+          <p style="font-size:0.8rem;color:var(--text-muted);margin:0 0 10px;">
+            若教室暫時離線，亦可複製備份碼於另一部 iPad 還原進度。
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-light" id="exportBackupBtn">📋 產生備份碼</button>
+            <button type="button" class="btn-light" id="openBackupBtn">📥 貼上備份碼還原</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       覆蓋層 4：4A 班龍虎榜
+       ==================================================================== -->
+  <div class="overlay-view" id="overlay-leaderboard" role="dialog" aria-modal="true" aria-label="4A 班龍虎榜">
+    <div class="overlay-panel" style="max-width:780px;">
+      <div class="overlay-header">
+        <h3 class="overlay-title">🏆 4A 班中文勇者龍虎榜</h3>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="mode-badge" id="leaderboardBadge">本機離線模式</span>
+          <button type="button" class="btn-light" id="refreshLeaderboardBtn">🔄 刷新榜單</button>
+          <button type="button" class="btn-light" data-close-overlay="overlay-leaderboard">← 返回大廳</button>
+        </div>
+      </div>
+      <p style="font-size:0.84rem;color:var(--text-muted);margin-top:0;">
+        為保障私隱，榜單僅顯示固定學號（4A01–4A30）、稱號、修為 XP 與最高連擊，嚴禁顯示學生姓名。
+      </p>
+      <div class="table-wrap">
+        <table class="lb-table">
+          <thead>
+            <tr>
+              <th>排名</th>
+              <th>學號</th>
+              <th>學童稱號</th>
+              <th>總修為 XP</th>
+              <th>最高連擊</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboardBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       覆蓋層 5：每日任務與每週挑戰詳情
+       ==================================================================== -->
+  <div class="overlay-view" id="overlay-quests" role="dialog" aria-modal="true" aria-label="每日任務與每週挑戰">
+    <div class="overlay-panel" style="max-width:820px;">
+      <div class="overlay-header">
+        <h3 class="overlay-title">📅 每日任務與每週挑戰</h3>
+        <button type="button" class="btn-light" data-close-overlay="overlay-quests">← 返回大廳</button>
+      </div>
+      <div class="quest-grid" id="questGrid"></div>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       教師驗證門檻彈窗（進入後台前驗證教師密碼）
+       ==================================================================== -->
+  <div class="overlay-view" id="teacherGateModal" role="dialog" aria-modal="true" aria-label="教師後台驗證">
+    <div class="overlay-panel" style="max-width:420px;text-align:center;">
+      <div class="overlay-header">
+        <h3 class="overlay-title">🔐 教師管理後台驗證</h3>
+        <button type="button" class="btn-light" data-close-overlay="teacherGateModal">✕</button>
+      </div>
+      <p style="font-size:0.86rem;color:var(--text-muted);margin-top:0;">
+        請輸入教師管理密碼（預設為 <code>2026</code>，進入後可自行更改）：
+      </p>
+      <input
+        type="password"
+        id="teacherGateInput"
+        class="teacher-input"
+        inputmode="numeric"
+        maxlength="6"
+        placeholder="請輸入教師密碼"
+        style="text-align:center;font-size:1.15rem;font-weight:900;margin-bottom:10px;"
+      />
+      <div id="teacherGateError" style="min-height:20px;color:#e11d48;font-size:0.84rem;font-weight:800;margin-bottom:10px;"></div>
+      <button type="button" class="btn-gold" id="teacherGateSubmitBtn" style="width:100%;">確認進入教師後台</button>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       教師管理後台（5 大分頁：學生帳户／Excel 題庫／Notion CMS／3D 模型／雲端 JSON）
+       ==================================================================== -->
+  <div class="overlay-view" id="teacherModal" role="dialog" aria-modal="true" aria-label="教師管理後台">
+    <div class="overlay-panel">
+      <div class="overlay-header">
+        <h3 class="overlay-title">⚙️ 教師管理後台・4A 中文科中控台</h3>
+        <button type="button" class="btn-light" data-close-overlay="teacherModal">✕ 關閉</button>
+      </div>
+
+      <div class="teacher-tabs" role="tablist">
+        <button type="button" class="teacher-tab active" data-teacher-tab="accounts">👥 學生帳户管理</button>
+        <button type="button" class="teacher-tab" data-teacher-tab="excel">📊 Excel 題庫匯入</button>
+        <button type="button" class="teacher-tab" data-teacher-tab="notion">📝 Notion CMS 同步</button>
+        <button type="button" class="teacher-tab" data-teacher-tab="models">🎨 3D 模型與主題</button>
+        <button type="button" class="teacher-tab" data-teacher-tab="cloud">☁️ 雲端與 JSON</button>
+      </div>
+
+      <!-- 分頁 1：學生帳户管理（4A01-4A30 批次開帳、重設密碼、重設性別） -->
+      <div class="teacher-pane active" data-teacher-pane="accounts">
+        <div class="teacher-box">
+          <h4>1. 批次開立／匯出全班帳户名單（4A01–4A30）</h4>
+          <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 10px;">
+            系統不設公開註冊。教師可一鍵批次產生預設規則密碼（0401–0430）或隨機 4／6 位密碼並下載 Excel 分發給學生，亦可上傳自訂帳户 Excel（欄位：<code>學號</code>、<code>初始密碼</code>）。
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <button type="button" class="btn-gold" id="bulkDefaultPwdBtn">🔄 重設預設密碼 (0401–0430)</button>
+            <button type="button" class="btn-light" id="bulkRandom4PwdBtn">🎲 批次產生隨機 4 位密碼</button>
+            <button type="button" class="btn-light" id="exportAccountsXlsxBtn">⬇️ 匯出帳户密碼表 (.xlsx)</button>
+            <label class="btn-light" style="cursor:pointer;">
+              📤 匯入帳户名單 (.xlsx)
+              <input type="file" id="importAccountsFile" accept=".xlsx,.xls,.csv" style="display:none;" />
+            </label>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span style="font-size:0.82rem;font-weight:800;">更改教師管理密碼：</span>
+            <input type="password" id="newTeacherPinInput" class="teacher-input" inputmode="numeric" maxlength="6" placeholder="輸入新 4–6 位教師密碼" style="max-width:200px;" />
+            <button type="button" class="btn-light" id="saveTeacherPinBtn">儲存教師密碼</button>
+          </div>
+        </div>
+
+        <div class="teacher-box">
+          <h4>2. 4A01–4A30 帳户清單（重設個別密碼與重選男／女角色權限）</h4>
+          <div class="accounts-table-wrap">
+            <table class="accounts-table">
+              <thead>
+                <tr>
+                  <th>學號</th>
+                  <th>初始密碼</th>
+                  <th>已選角色</th>
+                  <th>修為 / 賜豪幣</th>
+                  <th>教師管理操作</th>
+                </tr>
+              </thead>
+              <tbody id="teacherAccountsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 分頁 2：Excel 題庫範本下載與一鍵匯入驗證（SheetJS） -->
+      <div class="teacher-pane" data-teacher-pane="excel">
+        <div class="teacher-box">
+          <h4>1. 一鍵下載標準四分頁 Excel 題庫範本</h4>
+          <p style="font-size:0.84rem;color:var(--text-muted);margin:0 0 10px;">
+            範本包含 <strong>「詞語」、「語基」、「標點」、「成語」</strong> 四個分頁，每頁附清楚中文欄位標題及 2 條示範列（符合香港繁體規範）。
+          </p>
+          <button type="button" class="btn-gold" id="downloadExcelTemplateBtn">📥 下載 4A_題庫範本.xlsx</button>
+        </div>
+
+        <div class="teacher-box">
+          <h4>2. 一鍵匯入填好的 Excel 題庫（即時自動驗證三大規則）</h4>
+          <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 10px;">
+            上傳後系統即時檢查：① 必填欄位與答案格式（A/B/C/D）；②「沒有使用上述……」等總結性選項是否已放於 <strong>D 選項</strong>；③ 全表是否誤用非香港規範五字形（必須使用 <code>裏、羣、峯、説、閲</code>）。
+          </p>
+          <div class="drop-zone" id="excelDropZone">
+            <div>📂 點擊此處或將填妥的 <strong>.xlsx</strong> 題庫檔拖放到這裏</div>
+            <input type="file" id="excelImportInput" accept=".xlsx,.xls" style="display:none;" />
+          </div>
+
+          <div id="excelValidationReport" class="report-box" style="display:none;"></div>
+
+          <div id="excelActionRow" style="display:none;gap:8px;flex-wrap:wrap;margin-top:12px;">
+            <button type="button" class="btn-light" id="excelAutoFixBtn" style="display:none;">🛠️ 一鍵自動修正 D 選項與香港五字形</button>
+            <button type="button" class="btn-gold" id="excelApplyBankBtn">✅ 套用新題庫至目前遊戲</button>
+            <button type="button" class="btn-light" id="excelExportJsonBtn">⬇️ 匯出更新後的 questions.json</button>
+            <button type="button" class="btn-light" id="excelPushCloudBtn">☁️ 寫入雲端資料庫</button>
+          </div>
+          <div id="excelPreviewList" style="margin-top:12px;"></div>
+        </div>
+      </div>
+
+      <!-- 分頁 3：Notion CMS 雲端題庫與公告代理 -->
+      <div class="teacher-pane" data-teacher-pane="notion">
+        <div class="teacher-box">
+          <h4>Notion CMS 安全代理設定（Cloudflare Worker）</h4>
+          <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 10px;">
+            請先依專案內 <code>docs/NOTION_CMS_SPEC.md</code> 建立 Notion 題庫／商店／公告資料庫，並部署 <code>backend/cloudflare-worker/notion-proxy.js</code>（妥善保管 Notion Token 於伺服器端），再於下方貼上代理網址：
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <input
+              type="url"
+              id="notionProxyUrlInput"
+              class="teacher-input"
+              placeholder="https://chihao-notion-proxy.<your-subdomain>.workers.dev"
+              style="flex:1;min-width:240px;"
+            />
+            <button type="button" class="btn-light" id="saveNotionUrlBtn">儲存網址</button>
+            <button type="button" class="btn-gold" id="syncNotionNowBtn">🔄 一鍵同步 Notion 最新內容</button>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.85rem;font-weight:800;cursor:pointer;">
+            <input type="checkbox" id="notionAutoSyncCheck" />
+            每次啟動遊戲時自動於背景拉取 Notion 最新題庫與「靈山傳書」公告
+          </label>
+          <div id="notionSyncReport" class="report-box" style="display:none;"></div>
+        </div>
+
+        <div class="teacher-box">
+          <h4>手動更新「靈山傳書」本機公告（無須 Notion 亦可即時廣播）</h4>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input type="text" id="manualAnnouncementInput" class="teacher-input" placeholder="輸入顯示於大廳左下角之學院活動公告..." style="flex:1;min-width:220px;" />
+            <button type="button" class="btn-light" id="saveManualAnnouncementBtn">更新公告</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 分頁 4：3D 模型即時預覽替換與視覺主題 -->
+      <div class="teacher-pane" data-teacher-pane="models">
+        <div class="teacher-box">
+          <h4>1. 3D 角色模型即時預覽替換（支援 .vrm 與 .glb）</h4>
+          <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 10px;">
+            目前預設載入 <code>assets/models/hero-boy.glb</code> 與 <code>hero-girl.glb</code>。教師可直接選取從 VRoid Studio 或開源模型庫下載的 <strong>.vrm / .glb</strong> 進行即時渲染預覽（詳見 <code>assets/models/README_MODELS.md</code>）：
+          </p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <select id="previewModelGender" class="teacher-input" style="max-width:160px;">
+              <option value="boy">男同學模型</option>
+              <option value="girl">女同學模型</option>
+            </select>
+            <label class="btn-gold" style="cursor:pointer;">
+              📦 選取 .vrm / .glb 即時預覽
+              <input type="file" id="customModelFileInput" accept=".vrm,.glb" style="display:none;" />
+            </label>
+            <button type="button" class="btn-light" id="resetCustomModelBtn">↩️ 還原內建骨骼模型</button>
+          </div>
+          <div id="customModelStatus" class="report-box" style="display:none;"></div>
+        </div>
+
+        <div class="teacher-box">
+          <h4>2. 全站動漫學院主題風格切換</h4>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-gold" data-theme-choice="celestial">🏯 仙山天宮（預設）</button>
+            <button type="button" class="btn-light" data-theme-choice="sakura">🌸 櫻花文苑</button>
+            <button type="button" class="btn-light" data-theme-choice="jade">🎋 翠竹書院</button>
+            <button type="button" class="btn-light" data-theme-choice="starlight">🌙 星夜藏書閣</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 分頁 5：Google Apps Script 跨 iPad 同步與進階 JSON -->
+      <div class="teacher-pane" data-teacher-pane="cloud">
+        <div class="teacher-box">
+          <h4>1. Google Sheets 跨 iPad 帳户與龍虎榜同步網址</h4>
+          <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 8px;">
+            貼上依 <code>docs/CLOUD_SYNC_DEPLOY.md</code> 部署的 Google Apps Script Web App 網址（留空則為本機離線模式）：
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input
+              type="url"
+              id="cloudEndpointInput"
+              class="teacher-input"
+              placeholder="https://script.google.com/macros/s/.../exec"
+              style="flex:1;min-width:240px;"
+            />
+            <button type="button" class="btn-gold" id="saveCloudUrlBtn">儲存雲端網址</button>
+          </div>
+        </div>
+
+        <div class="teacher-box">
+          <h4>2. 進階題庫 JSON 檢視與手動編輯</h4>
+          <textarea id="jsonEditor" class="code-area" spellcheck="false"></textarea>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+            <button type="button" class="btn-gold" id="importBankBtn">💾 套用此 JSON 題庫</button>
+            <button type="button" class="btn-light" id="downloadBankBtn">⬇️ 下載目前 JSON</button>
+            <button type="button" class="btn-light" id="restoreDefaultBankBtn">↩️ 還原預設第二學期題庫</button>
+            <button type="button" class="btn-danger" id="resetStudentBtn">🗑️ 重設目前登入學生進度</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 備份碼還原彈窗 -->
+  <div class="overlay-view" id="backupModal" role="dialog" aria-modal="true" aria-label="賜豪存摺備份碼">
+    <div class="overlay-panel" style="max-width:520px;">
+      <div class="overlay-header">
+        <h3 class="overlay-title">💾 賜豪存摺備份碼</h3>
+        <button type="button" class="btn-light" data-close-overlay="backupModal">✕</button>
       </div>
       <p style="font-size:0.84rem;color:var(--text-muted);margin-top:0;">
         請複製以下備份碼保存，或貼上先前保存的備份碼後點擊「還原進度」：
       </p>
       <textarea id="backupInput" class="code-area" style="min-height:110px;" placeholder="貼上備份碼..."></textarea>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-        <button type="button" class="btn-primary" id="importBackupBtn">還原進度</button>
-        <button type="button" class="btn-secondary" data-close-modal="backupModal">關閉</button>
+        <button type="button" class="btn-gold" id="importBackupBtn">還原進度</button>
+        <button type="button" class="btn-light" data-close-overlay="backupModal">關閉</button>
       </div>
-    </div>
-  </div>
-
-  <!-- MODAL 3: STUDENT SWITCH CONFIRMATION (ANTI-MISCLICK) -->
-  <div class="modal-backdrop" id="studentSwitchModal" role="dialog" aria-modal="true" aria-labelledby="switchModalTitle">
-    <div class="modal-box modal-sm" style="text-align:center;">
-      <div class="modal-header">
-        <h3 id="switchModalTitle">🎒 確認切換學號</h3>
-        <button type="button" class="icon-btn" id="switchCloseBtn" aria-label="關閉">✕</button>
-      </div>
-      <p style="font-size:0.95rem;margin:8px 0 18px;">
-        你確定要切換至學號 <strong id="switchTargetLabel" style="color:var(--accent-primary);font-size:1.15rem;">4A01</strong> 嗎？<br />
-        <span style="font-size:0.82rem;color:var(--text-muted);">請確認這是你自己的學號，避免覆寫同學進度。</span>
-      </p>
-      <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
-        <button type="button" class="btn-primary" id="switchConfirmBtn">確認是我的學號</button>
-        <button type="button" class="btn-secondary" id="switchCancelBtn">取消</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL 4: 4-DIGIT PIN KEYPAD (BUTTONS ONLY, ZERO TEXT INPUT) -->
-  <div class="modal-backdrop" id="pinModal" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
-    <div class="modal-box modal-sm" style="text-align:center;">
-      <div class="modal-header">
-        <h3 id="pinModalTitle">🔒 輸入 4 位數字 PIN 碼</h3>
-        <button type="button" class="icon-btn" id="pinCloseBtn" aria-label="關閉">✕</button>
-      </div>
-      <p id="pinModalSubtitle" style="font-size:0.84rem;color:var(--text-muted);margin:4px 0 6px;"></p>
-
-      <div class="pin-dots" id="pinDots" aria-label="PIN 碼進度">
-        <div class="pin-dot"></div>
-        <div class="pin-dot"></div>
-        <div class="pin-dot"></div>
-        <div class="pin-dot"></div>
-      </div>
-
-      <div id="pinErrorMsg" style="min-height:20px;font-size:0.82rem;font-weight:700;color:#E11D48;margin-bottom:10px;"></div>
-
-      <div class="pin-keypad">
-        <button type="button" class="pin-key" data-digit="1">1</button>
-        <button type="button" class="pin-key" data-digit="2">2</button>
-        <button type="button" class="pin-key" data-digit="3">3</button>
-        <button type="button" class="pin-key" data-digit="4">4</button>
-        <button type="button" class="pin-key" data-digit="5">5</button>
-        <button type="button" class="pin-key" data-digit="6">6</button>
-        <button type="button" class="pin-key" data-digit="7">7</button>
-        <button type="button" class="pin-key" data-digit="8">8</button>
-        <button type="button" class="pin-key" data-digit="9">9</button>
-        <button type="button" class="pin-key" id="pinClearBtn" style="font-size:0.9rem;">清空</button>
-        <button type="button" class="pin-key" data-digit="0">0</button>
-        <button type="button" class="pin-key" id="pinBackspaceBtn" aria-label="退格">⌫</button>
-      </div>
-
-      <button type="button" class="btn-secondary" id="pinCancelBtn" style="width:100%;">取消</button>
     </div>
   </div>
 

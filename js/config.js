@@ -1,29 +1,66 @@
 /**
- * 賜豪文學院 — 核心設定與常數
+ * 賜豪「閲」遊記 — 核心設定與常數
  * 香港繁體中文規範：裏、羣、峯、説、閲
  */
 
-export const THEME_LIST = ["sakura", "jade", "starlight"];
+export const THEME_LIST = ["celestial", "sakura", "jade", "starlight"];
 
 export const THEME_NAMES = {
-  sakura: "櫻花學院風",
-  jade: "碧海書院風",
-  starlight: "星夜奇譚風"
+  celestial: "仙山天宮風",
+  sakura: "櫻花文苑風",
+  jade: "翠竹書院風",
+  starlight: "星夜藏書閣"
 };
 
 export const LEVEL_TITLES = [
   "見習書童",
   "文墨學士",
   "修辭劍客",
-  "翰林星使",
+  "齊天學童",
   "賜豪大宗師"
 ];
 
+export const GENDER_CONFIG = {
+  boy: {
+    id: "boy",
+    label: "男同學",
+    roleTitle: "書院少俠",
+    tagline: "手持神筆、英氣滿滿的賜豪少俠",
+    avatarImg: "assets/images/avatar-boy.jpg",
+    modelKey: "boy"
+  },
+  girl: {
+    id: "girl",
+    label: "女同學",
+    roleTitle: "靈韻仙童",
+    tagline: "溫潤靈巧、才思敏捷的書院仙童",
+    avatarImg: "assets/images/avatar-girl.jpg",
+    modelKey: "girl"
+  }
+};
+
 export const STUDENT_ID_PATTERN = /^4A(0[1-9]|[12][0-9]|30)$/;
+export const PASSWORD_PATTERN = /^\d{4,6}$/;
 
 export const STUDENT_IDS = Array.from({ length: 30 }, (_, idx) => {
   return "4A" + String(idx + 1).padStart(2, "0");
 });
+
+/**
+ * 教師預設開帳初始 4 位密碼規則（4A01 → 0401 ... 4A30 → 0430）
+ * 教師可於後台隨時批次重設或匯入自訂 4–6 位密碼
+ */
+export function getDefaultInitialPassword(studentId) {
+  const num = String(studentId || "4A01").replace(/^4A/, "").padStart(2, "0");
+  return "04" + num;
+}
+
+export const DEFAULT_TEACHER_PIN = "2026";
+
+export const DEFAULT_ANNOUNCEMENTS = [
+  "學校最新活動：4A 中文科「閲」遊挑戰週現已開始，快來累積賜豪幣吧！",
+  "小貼士：完成每日任務與每週挑戰，可免費領取額外賜豪幣及修為經驗值！"
+];
 
 export const SAMPLE_CLASSMATES = [
   { id: "4A07", xp: 420, bestCombo: 8 },
@@ -34,7 +71,11 @@ export const SAMPLE_CLASSMATES = [
 ];
 
 export const DEFAULT_PET_IMAGE = "assets/images/pet-dragon.jpg";
-export const HERO_AVATAR_IMAGE = "assets/images/hero-avatar.jpg";
+export const HERO_AVATAR_IMAGE = "assets/images/avatar-boy.jpg";
+
+export function getGenderAvatar(gender) {
+  return gender === "girl" ? GENDER_CONFIG.girl.avatarImg : GENDER_CONFIG.boy.avatarImg;
+}
 
 /**
  * 依經驗值計算等級、進度與稱號

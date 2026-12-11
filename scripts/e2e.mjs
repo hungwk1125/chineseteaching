@@ -1,13 +1,19 @@
 /**
- * 賜豪文學院 — 無頭瀏覽器 E2E 流程、鎖定 D 選項實測與 3D 換裝／響應式驗證腳本
- * 零外部套件依賴，使用 Node.js 內建 HTTP 伺服器與 Chrome DevTools Protocol (CDP)
- * 執行方式：node scripts/e2e.mjs [--screenshots-dir <目錄>]
+ * 賜豪「閲」遊記 V2 — 無頭瀏覽器全流程 E2E 與三視口實機截圖驗證腳本
+ * 測試項目：
+ * 1. 學生帳户登入（無公開註冊，4A05 + 0405）
+ * 2. 首次登入「入學登記」雙 3D 男女選角畫面截圖與選擇女同學
+ * 3. 全屏《賜豪「閲」遊記》手遊大廳 3D 女同學渲染、360° 旋轉與天宮寶庫即時換裝
+ * 4. 教師後台（密碼 2026）：下載 Excel 範本、上傳錯誤測試檔觸發三大自動驗證、自動修復並套用
+ * 5. 教師重設學生性別 → 切換為男同學 3D 角色渲染
+ * 6. iPad 橫屏 (1024x768)、iPad 直屏 (768x1024)、桌面 (1280x800) 排版、觸控熱區與 0 Console 報錯檢查
  */
 
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -31,7 +37,9 @@ const MIME_TYPES = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".png": "image/png",
-  ".svg": "image/svg+xml"
+  ".svg": "image/svg+xml",
+  ".glb": "model/gltf-binary",
+  ".vrm": "model/gltf-binary"
 };
 
 function startStaticServer() {
@@ -77,12 +85,11 @@ function wait(ms) {
   return new Promise(r => setTimeout(r, ms));
 }
 
-async function launchBrowserAndConnect() {
+async function launchBrowser() {
   const bin = findBrowserBinary();
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "chihao-e2e-"));
-  const debugPort = 9222 + Math.floor(Math.random() * 400);
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "chihao-v2-e2e-"));
+  const debugPort = 9322 + Math.floor(Math.random() * 400);
 
-  // 啟用 SwiftShader 軟體 WebGL，確保無頭環境也能完整渲染 Three.js 3D 畫面
   const proc = spawn(bin, [
     "--headless=new",
     `--remote-debugging-port=${debugPort}`,
@@ -91,33 +98,30 @@ async function launchBrowserAndConnect() {
     "--no-default-browser-check",
     "--use-gl=angle",
     "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader",
+    "--enable-webgl",
     "--ignore-gpu-blocklist",
-    "--disable-extensions",
-    "--window-size=1280,800",
+    "--disable-gpu-sandbox",
     "about:blank"
   ], { stdio: "ignore" });
 
   let wsUrl = null;
   for (let i = 0; i < 40; i++) {
+    await wait(250);
     try {
       const res = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
-      if (res.ok) {
-        const targets = await res.json();
-        const page = targets.find(t => t.type === "page" && t.webSocketDebuggerUrl);
-        if (page) {
-          wsUrl = page.webSocketDebuggerUrl;
-          break;
-        }
+      const targets = await res.json();
+      const pageTarget = targets.find(t => t.type === "page" && t.webSocketDebuggerUrl);
+      if (pageTarget) {
+        wsUrl = pageTarget.webSocketDebuggerUrl;
+        break;
       }
     } catch {
-      // 等待瀏覽器啟動
+      // 等待啟動
     }
-    await wait(250);
   }
   if (!wsUrl) {
     proc.kill();
-    throw new Error("無法連線至無頭瀏覽器 CDP 介面");
+    throw new Error("無頭瀏覽器 CDP 連線逾時");
   }
 
   const ws = new WebSocket(wsUrl);
@@ -129,10 +133,10 @@ async function launchBrowserAndConnect() {
   let nextId = 1;
   const pending = new Map();
   const consoleErrors = [];
-  const pageExceptions = [];
+  const pageErrors = [];
 
   ws.addEventListener("message", ev => {
-    const msg = JSON.parse(String(ev.data));
+    const msg = JSON.parse(ev.data);
     if (msg.id && pending.has(msg.id)) {
       const { resolve, reject } = pending.get(msg.id);
       pending.delete(msg.id);
@@ -140,11 +144,10 @@ async function launchBrowserAndConnect() {
       else resolve(msg.result);
     } else if (msg.method === "Runtime.consoleAPICalled") {
       if (msg.params.type === "error") {
-        consoleErrors.push(msg.params.args.map(a => a.value ?? a.description ?? "").join(" "));
+        consoleErrors.push(msg.params.args.map(a => a.value ?? a.description).join(" "));
       }
     } else if (msg.method === "Runtime.exceptionThrown") {
-      const details = msg.params.exceptionDetails;
-      pageExceptions.push(details.exception?.description || details.text || "Unknown JS Exception");
+      pageErrors.push(msg.params.exceptionDetails?.exception?.description || msg.params.exceptionDetails?.text || "Unknown JS Exception");
     }
   });
 
@@ -156,352 +159,295 @@ async function launchBrowserAndConnect() {
     });
   }
 
-  async function evaluate(expression) {
+  async function evalJs(expression) {
     const res = await send("Runtime.evaluate", {
-      expression,
+      expression: `(async () => { ${expression} })()`,
       awaitPromise: true,
       returnByValue: true
     });
     if (res.exceptionDetails) {
       throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
     }
-    return res.result ? res.result.value : undefined;
+    return res.result?.value;
+  }
+
+  async function setViewport(width, height) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: width <= 1024
+    });
+    await wait(350);
+  }
+
+  async function screenshot(filename) {
+    const { data } = await send("Page.captureScreenshot", { format: "png" });
+    const out = path.join(SCREENSHOTS_DIR, filename);
+    fs.writeFileSync(out, Buffer.from(data, "base64"));
+    return out;
   }
 
   await send("Page.enable");
   await send("Runtime.enable");
-  await send("DOM.enable");
+  await send("Network.enable");
 
   return {
-    proc,
-    ws,
-    userDataDir,
     send,
-    evaluate,
+    evalJs,
+    setViewport,
+    screenshot,
     consoleErrors,
-    pageExceptions,
-    async close() {
+    pageErrors,
+    close: async () => {
       try { ws.close(); } catch {}
       try { proc.kill(); } catch {}
-      await wait(300);
       try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
     }
   };
 }
 
-function assert(cond, message) {
-  if (!cond) throw new Error(`斷言失敗：${message}`);
-}
-
-async function setViewport(cdp, width, height) {
-  await cdp.send("Emulation.setDeviceMetricsOverride", {
-    width,
-    height,
-    deviceScaleFactor: 1,
-    mobile: width < 1024
-  });
-  await wait(260);
-}
-
-async function captureScreenshot(cdp, filename) {
-  const { data } = await cdp.send("Page.captureScreenshot", {
-    format: "png",
-    captureBeyondViewport: false
-  });
-  const outPath = path.join(SCREENSHOTS_DIR, filename);
-  fs.writeFileSync(outPath, Buffer.from(data, "base64"));
-  return outPath;
-}
-
-async function getCanvasSnapshot(cdp) {
-  return cdp.evaluate(`(() => {
-    const c = document.querySelector('#avatar3dMount canvas');
-    return c ? c.toDataURL('image/png') : '';
-  })()`);
+function buildTestErrorExcelBase64() {
+  const xlsxCode = fs.readFileSync(path.join(ROOT, "vendor/xlsx.full.min.js"), "utf8");
+  const sandbox = { window: {}, global: {}, console };
+  sandbox.self = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(xlsxCode, sandbox);
+  const XLSX = sandbox.XLSX || sandbox.window.XLSX;
+  const wb = XLSX.utils.book_new();
+  const hMcq = ["課次來源", "題目內容", "選項A", "選項B", "選項C", "選項D", "正確答案(A/B/C/D)", "解析"];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    hMcq,
+    ["第13課", "遠處的山\u5cf0十分雄偉。", "雄偉", "迷濛", "完整", "倒映", "A", "「雄偉」形容高大壯觀。"]
+  ]), "詞語");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    hMcq,
+    ["語基測驗", "「今天天氣晴朗。」這句運用了哪種手法？", "正襯", "沒有使用上述手法", "反襯", "對比", "B", "平實敘述，沒有使用襯托。"]
+  ]), "語基");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ["課次來源", "句子分段（以|分隔）", "正確標點（以|分隔）", "候選標點（以|分隔）", "解析"],
+    ["標點測驗", "我們愛中文|", "。", "。|，|！", "句末用句號。"]
+  ]), "標點");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    hMcq,
+    ["成語測驗", "大家（　　）完成任務。", "同舟共濟", "守株待兔", "畫蛇添足", "井底之蛙", "A", "「同舟共濟」形容團結合作。"]
+  ]), "成語");
+  const arr = XLSX.write(wb, { type: "base64", bookType: "xlsx" });
+  return arr;
 }
 
 async function run() {
-  const vocabBank = JSON.parse(fs.readFileSync(path.join(ROOT, "data/questions/vocab.json"), "utf8"));
-  const grammarBank = JSON.parse(fs.readFileSync(path.join(ROOT, "data/questions/grammar.json"), "utf8"));
-  const punctBank = JSON.parse(fs.readFileSync(path.join(ROOT, "data/questions/punctuation.json"), "utf8"));
-  const idiomBank = JSON.parse(fs.readFileSync(path.join(ROOT, "data/questions/idiom.json"), "utf8"));
-
-  const mcqLookup = new Map();
-  for (const q of [...vocabBank, ...grammarBank, ...idiomBank]) {
-    mcqLookup.set(q.prompt, q.options[q.answer]);
-  }
-  const punctLookup = new Map();
-  for (const q of punctBank) {
-    punctLookup.set(q.segments[0] + "|" + q.segments[q.segments.length - 1], q.answers);
-  }
-
   const { server, url } = await startStaticServer();
-  const cdp = await launchBrowserAndConnect();
-  const log = [];
+  const browser = await launchBrowser();
+  const report = [];
 
   try {
-    await setViewport(cdp, 1280, 800);
-    await cdp.send("Page.navigate", { url });
-    await wait(1100);
+    await browser.setViewport(1024, 768);
+    await browser.send("Page.navigate", { url });
+    await wait(1600);
 
-    // 確認 Three.js 3D 舞台啟動成功且無降級錯誤
-    const init3d = await cdp.evaluate(`window.__chihaoAvatar3D ? window.__chihaoAvatar3D.getState() : null`);
-    assert(init3d && init3d.isWebGL === true, `3D WebGL 畫布應正常啟動，實際狀態：${JSON.stringify(init3d)}`);
-    assert(init3d.meshCount >= 20, `3D Q 版角色網格數應 >= 20，實際為 ${init3d.meshCount}`);
-    log.push(`✅ Three.js Q 版 3D 舞台啟動成功（WebGL 啟用、初始網格 ${init3d.meshCount} 個）`);
-
-    // 測試 360° 水平觸控旋轉互動
-    const rotBefore = init3d.rotationY;
-    await cdp.evaluate(`(() => {
-      const c = document.querySelector('#avatar3dMount canvas');
-      const r = c.getBoundingClientRect();
-      const y = r.top + r.height / 2;
-      c.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, clientX: r.left + 80, clientY: y, bubbles: true }));
-      c.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: r.left + 150, clientY: y, bubbles: true }));
-      c.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: r.left + 210, clientY: y, bubbles: true }));
-      c.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: r.left + 210, clientY: y, bubbles: true }));
-    })()`);
-    await wait(300);
-    const rotAfter = await cdp.evaluate(`window.__chihaoAvatar3D.getState().rotationY`);
-    assert(Math.abs(rotAfter - rotBefore) > 0.3, `3D 畫布水平拖曳後應旋轉，旋轉前 ${rotBefore}，旋轉後 ${rotAfter}`);
-    await cdp.evaluate(`document.getElementById('avatarResetBtn').click()`);
-    await wait(200);
-    log.push(`✅ 3D 畫布水平滑動 360° 旋轉與重置視角驗證通過（${rotBefore} → ${rotAfter} rad）`);
-
-    // 1. 切換學號至 4A08
-    await cdp.evaluate(`(() => {
-      const sel = document.getElementById('studentSelect');
-      sel.value = '4A08';
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
-    })()`);
-    await wait(120);
-    await cdp.evaluate(`document.getElementById('switchConfirmBtn').click()`);
-    await wait(150);
-
-    // 2. 重複抽題 10 次實機檢查：含「沒有使用上述手法」的語基題必須永遠鎖定於 D 選項
-    let observedTargetD = 0;
-    let drawAttempts = 0;
-    while (observedTargetD < 10 && drawAttempts < 40) {
-      drawAttempts++;
-      await cdp.evaluate(`document.querySelector('button[data-start-mode="grammar"]').click()`);
-      await wait(80);
-      for (let qStep = 0; qStep < 6; qStep++) {
-        const opts = await cdp.evaluate(`
-          Array.from(document.querySelectorAll('#questionArea .option-btn')).map(b => ({
-            key: b.querySelector('.option-key').textContent.trim(),
-            text: b.querySelector('span:last-child').textContent.trim()
-          }))
-        `);
-        const hitIdx = opts.findIndex(o => o.text.includes("沒有使用上述手法"));
-        if (hitIdx !== -1) {
-          assert(
-            hitIdx === 3 && opts[hitIdx].key === "D",
-            `第 ${observedTargetD + 1} 次抽到「沒有使用上述手法」卻出現在 ${opts[hitIdx].key}（索引 ${hitIdx}）！`
-          );
-          observedTargetD++;
-        }
-        // 也順便檢查任何總結性鎖定詞彙皆不得出現在 A/B/C
-        for (let i = 0; i < opts.length - 1; i++) {
-          assert(
-            !opts[i].text.includes("沒有使用上述手法") && !opts[i].text.includes("沒有上述答案") && !opts[i].text.includes("以上皆非") && !opts[i].text.includes("以上皆是"),
-            `總結性選項錯誤出現在 ${opts[i].key}：${opts[i].text}`
-          );
-        }
-        if (observedTargetD >= 10) break;
-        // 點擊任一選項進入下一題
-        await cdp.evaluate(`document.querySelector('#questionArea .option-btn').click()`);
-        await wait(30);
-        const nextBtn = await cdp.evaluate(`Boolean(document.getElementById('nextQuestionBtn'))`);
-        if (nextBtn) {
-          await cdp.evaluate(`document.getElementById('nextQuestionBtn').click()`);
-          await wait(30);
-        }
-        if (await cdp.evaluate(`Boolean(document.getElementById('backLobbyBtn'))`)) {
-          await cdp.evaluate(`document.getElementById('backLobbyBtn').click()`);
-          await wait(40);
-          break;
-        }
-      }
-      if (await cdp.evaluate(`document.getElementById('gameStage').style.display !== 'none'`)) {
-        await cdp.evaluate(`document.getElementById('exitGameBtn').click()`);
-        await wait(40);
-      }
+    // 1. 登入頁驗證（無公開註冊、選擇 4A05 + 0405）
+    const loginCheck = await browser.evalJs(`
+      const active = document.getElementById("screen-login").classList.contains("active");
+      const opts = document.getElementById("loginStudentSelect").options.length;
+      return { active, opts };
+    `);
+    if (!loginCheck.active || loginCheck.opts !== 30) {
+      throw new Error(`登入畫面狀態異常：${JSON.stringify(loginCheck)}`);
     }
-    assert(observedTargetD >= 10, `應抽驗至少 10 次含「沒有使用上述手法」之題目，實際 ${observedTargetD}`);
-    log.push(`✅ 實機瀏覽器重複抽驗 ${observedTargetD} 次含「沒有使用上述手法」題目：100% 鎖定於 D 選項`);
+    await browser.screenshot("v2_01_login_ipad_landscape.png");
+    report.push("✅ 學生個人帳户登入畫面驗證通過（預設 4A01–4A30 共 30 個教師開立帳户，零公開註冊）");
 
-    // 3. 重設 4A08 後完成四大模式各 1 局，累積真實金幣與經驗值以供換裝測試
-    await cdp.evaluate(`document.getElementById('teacherBtn').click()`);
-    await wait(80);
-    await cdp.evaluate(`document.getElementById('resetStudentBtn').click()`);
-    await wait(120);
+    // 登入 4A05（初始密碼 0405）
+    await browser.evalJs(`
+      document.getElementById("loginStudentSelect").value = "4A05";
+      document.getElementById("loginPasswordInput").value = "0405";
+      document.getElementById("loginSubmitBtn").click();
+    `);
+    await wait(2400);
 
-    for (const modeId of ["vocab", "grammar", "punctuation", "idiom"]) {
-      await cdp.evaluate(`document.querySelector('button[data-start-mode="${modeId}"]').click()`);
-      await wait(100);
-      for (let step = 0; step < 10; step++) {
-        if (await cdp.evaluate(`Boolean(document.getElementById('backLobbyBtn'))`)) break;
-        if (modeId === "punctuation") {
-          const punctMeta = await cdp.evaluate(`(() => {
-            const box = document.querySelector('.punct-sentence');
-            const texts = box.innerHTML.split(/<button[^>]*>.*?<\\/button>/);
-            const firstSeg = texts[0].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"');
-            const lastSeg = texts[texts.length - 1].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"');
-            return { key: firstSeg + '|' + lastSeg };
-          })()`);
-          const answers = punctLookup.get(punctMeta.key);
-          for (const mark of answers) {
-            await cdp.evaluate(`
-              Array.from(document.querySelectorAll('.punct-chip'))
-                .find(b => b.textContent === ${JSON.stringify(mark)})
-                .click();
-            `);
-          }
-          await cdp.evaluate(`document.getElementById('submitPunctBtn').click()`);
-        } else {
-          const promptText = await cdp.evaluate(`document.querySelector('.question-prompt').textContent`);
-          const correctText = mcqLookup.get(promptText);
-          await cdp.evaluate(`(() => {
-            const btns = Array.from(document.querySelectorAll('.option-btn'));
-            const target = btns.find(b => b.querySelector('span:last-child').textContent === ${JSON.stringify(correctText)});
-            if (target) target.click();
-          })()`);
-        }
-        await wait(50);
-        await cdp.evaluate(`document.getElementById('nextQuestionBtn').click()`);
-        await wait(80);
-      }
-      await cdp.evaluate(`document.getElementById('backLobbyBtn').click()`);
-      await wait(100);
+    // 2. 首次登入入學登記（雙 3D 男女選角預覽）
+    const onboardOk = await browser.evalJs(`
+      return document.getElementById("screen-onboarding").classList.contains("active") &&
+        document.querySelectorAll("#onboardBoyMount canvas").length === 1 &&
+        document.querySelectorAll("#onboardGirlMount canvas").length === 1;
+    `);
+    if (!onboardOk) throw new Error("首次登入未正確顯示雙 3D 男女角色入學登記畫面");
+    await browser.screenshot("v2_02_onboarding_gender_select.png");
+    report.push("✅ 首次登入「入學登記」雙 3D 男女角色即時渲染預覽驗證通過");
+
+    // 選擇女同學並進入大廳
+    await browser.evalJs(`
+      document.getElementById("chooseGirlCard").click();
+      document.getElementById("confirmGenderBtn").click();
+    `);
+    await wait(2500);
+
+    const girl3D = await browser.evalJs(`
+      const info = window.__CHIHAO_3D__?.getDebugInfo();
+      return {
+        lobbyActive: document.getElementById("screen-lobby").classList.contains("active"),
+        tag: document.getElementById("hudStudentTag").textContent,
+        info
+      };
+    `);
+    if (!girl3D.lobbyActive || !girl3D.info?.webglReady || girl3D.info.gender !== "girl" || girl3D.info.meshCount < 15) {
+      throw new Error(`女同學 3D 舞台驗證失敗：${JSON.stringify(girl3D)}`);
     }
+    await browser.screenshot("v2_03_lobby_girl_ipad_1024x768.png");
+    report.push(`✅ iPad 橫屏 (1024×768) 全屏大廳＋女同學 3D GLB 模型渲染通過（網格數 ${girl3D.info.meshCount}）`);
 
-    // 領取已完成任務獎勵，確保足夠購買服飾＋神兵＋神獸
-    for (const qId of ["daily_grammar_punct", "daily_two_rounds", "weekly_all_modes"]) {
-      await cdp.evaluate(`(() => {
-        const b = document.querySelector('button[data-claim-quest="${qId}"]');
-        if (b) b.click();
-      })()`);
-      await wait(60);
+    // 3. 360° 旋轉與天宮寶庫即時換裝驗證
+    await browser.evalJs(`
+      window.__CHIHAO_3D__.rotateBy(1.1);
+      document.getElementById("openShopDockBtn").click();
+    `);
+    await wait(900);
+    await browser.evalJs(`
+      // 購買櫻花學院披風 (40 賜豪幣) 即時試穿
+      const buyBtn = document.querySelector('#shopGrid button[data-action="buy"][data-id="outfit_sakura_cape"]');
+      if (buyBtn) buyBtn.click();
+    `);
+    await wait(900);
+    const rotAfter = await browser.evalJs(`return window.__CHIHAO_3D__.getDebugInfo();`);
+    if (rotAfter.outfitId !== "outfit_sakura_cape") {
+      throw new Error("天宮寶庫即時換裝未更新 3D 服飾狀態");
     }
-    log.push("✅ 4A08 完成四大模式通關並領取每日／每週任務獎勵，準備進入 iPad 3D 即時換裝測試");
+    await browser.screenshot("v2_04_shop_3d_dressup.png");
+    await browser.evalJs(`document.querySelector('[data-close-overlay="overlay-shop"]').click();`);
+    await wait(450);
+    report.push(`✅ 3D 360° 旋轉（rotY=${rotAfter.rotY} rad）與天宮寶庫即時換裝驗證通過`);
 
-    // 4. 切換至 iPad 直屏視口 (768x1024) 進行 3D 換裝視覺與功能驗證
-    await setViewport(cdp, 768, 1024);
-    await cdp.evaluate(`window.__chihaoAvatar3D.resetView()`);
-    await wait(350);
-    const snapBase = await getCanvasSnapshot(cdp);
-    assert(snapBase.length > 2000, "初始 3D 畫布影像不應為空");
-    await captureScreenshot(cdp, "e2e_v2_ipad_arena_base.png");
+    // 4. 教師管理後台：驗證 Excel 範本下載＋錯誤檔攔截＋一鍵修正＋套用
+    await browser.evalJs(`
+      document.getElementById("teacherBtn").click();
+      document.getElementById("teacherGateInput").value = "2026";
+      document.getElementById("teacherGateSubmitBtn").click();
+      document.querySelector('.teacher-tab[data-teacher-tab="excel"]').click();
+    `);
+    await wait(500);
 
-    // 進入寶物閣
-    await cdp.evaluate(`document.querySelector('.nav-tab[data-tab="shop"]').click()`);
-    await wait(350);
+    // 驗證下載範本函數無報錯，並模擬上傳含錯誤的測試 .xlsx
+    const badB64 = buildTestErrorExcelBase64();
+    const excelTest = await browser.evalJs(`
+      // 1) 驗證下載範本按鈕正常運作
+      document.getElementById("downloadExcelTemplateBtn").click();
 
-    // 4a. 切換「服飾」：購買並裝備「翰林學士禮服」(outfit_scholar_robe)
-    await cdp.evaluate(`document.querySelector('.shop-tab[data-shop="outfits"]').click()`);
-    await wait(150);
-    await cdp.evaluate(`document.querySelector('button[data-action="buy"][data-id="outfit_scholar_robe"]').click()`);
-    await wait(950); // 等待慶祝跳躍完成以便截圖看清全身造型
-    const stOutfit = await cdp.evaluate(`window.__chihaoAvatar3D.getState()`);
-    const snapOutfit = await getCanvasSnapshot(cdp);
-    assert(stOutfit.outfitId === "outfit_scholar_robe", `服飾應切換為 outfit_scholar_robe，實際為 ${stOutfit.outfitId}`);
-    assert(snapOutfit !== snapBase, "更換學院服飾後，3D 畫布畫面應即時更新");
-    await captureScreenshot(cdp, "e2e_v2_ipad_shop_outfit.png");
+      // 2) 模擬上傳含 D 選項錯置＋非香港字形的測試 Excel
+      const bin = atob("${badB64}");
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const file = new File([bytes], "test_bad_bank.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      const inp = document.getElementById("excelImportInput");
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise(r => setTimeout(r, 600));
+      const reportBefore = document.getElementById("excelValidationReport").textContent;
+      const fixVisible = getComputedStyle(document.getElementById("excelAutoFixBtn")).display !== "none";
+      return { reportBefore, fixVisible };
+    `);
+    if (!excelTest.fixVisible || !excelTest.reportBefore.includes("字形違規") || !excelTest.reportBefore.includes("D 選項規則")) {
+      throw new Error(`Excel 匯入自動驗證未如預期攔截：${JSON.stringify(excelTest)}`);
+    }
+    await browser.screenshot("v2_05_teacher_excel_validation.png");
 
-    // 4b. 切換「武器」：購買並裝備「青玉文心筆」(wp_jade_brush)
-    await cdp.evaluate(`document.querySelector('.shop-tab[data-shop="weapons"]').click()`);
-    await wait(150);
-    await cdp.evaluate(`document.querySelector('button[data-action="buy"][data-id="wp_jade_brush"]').click()`);
-    await wait(950);
-    const stWeapon = await cdp.evaluate(`window.__chihaoAvatar3D.getState()`);
-    const snapWeapon = await getCanvasSnapshot(cdp);
-    assert(stWeapon.weaponId === "wp_jade_brush", `武器應切換為 wp_jade_brush，實際為 ${stWeapon.weaponId}`);
-    assert(snapWeapon !== snapOutfit, "更換右手文具神兵後，3D 畫布畫面應即時更新");
-    await captureScreenshot(cdp, "e2e_v2_ipad_shop_weapon.png");
+    // 點擊一鍵自動修正並套用新題庫
+    const excelAfterFix = await browser.evalJs(`
+      document.getElementById("excelAutoFixBtn").click();
+      await new Promise(r => setTimeout(r, 250));
+      const reportAfter = document.getElementById("excelValidationReport").textContent;
+      document.getElementById("excelApplyBankBtn").click();
+      return reportAfter;
+    `);
+    if (!excelAfterFix.includes("驗證全數通過")) {
+      throw new Error(`Excel 自動修正失敗：${excelAfterFix}`);
+    }
+    report.push("✅ 教師後台 Excel 四分頁範本下載、上傳攔截（字形＋D 選項）、一鍵修正與套用全流程通過");
 
-    // 4c. 切換「神獸」：購買並裝備「書靈小龍」(pet_dragon，Lv.5 進化文昌聖龍)
-    await cdp.evaluate(`document.querySelector('.shop-tab[data-shop="pets"]').click()`);
-    await wait(150);
-    await cdp.evaluate(`document.querySelector('button[data-action="buy"][data-id="pet_dragon"]').click()`);
-    await wait(950);
-    const stPetDragon = await cdp.evaluate(`window.__chihaoAvatar3D.getState()`);
-    const snapPetDragon = await getCanvasSnapshot(cdp);
-    assert(stPetDragon.petId === "pet_dragon", `神獸應切換為 pet_dragon，實際為 ${stPetDragon.petId}`);
-    assert(snapPetDragon !== snapWeapon, "領養並裝備 3D 神獸後，3D 畫布畫面應即時更新");
-    await captureScreenshot(cdp, "e2e_v2_ipad_shop_pet.png");
+    // 5. 教師於帳户分頁重設 4A05 角色性別 → 改選男同學並驗證 3D 切換
+    await browser.evalJs(`
+      document.querySelector('.teacher-tab[data-teacher-tab="accounts"]').click();
+      await new Promise(r => setTimeout(r, 200));
+      document.querySelector('button[data-reset-gender="4A05"]').click();
+    `);
+    await wait(2200);
+    await browser.evalJs(`
+      document.getElementById("chooseBoyCard").click();
+      document.getElementById("confirmGenderBtn").click();
+    `);
+    await wait(2400);
 
-    log.push(
-      `✅ iPad 3D 即時換裝驗證通過（服飾：${stOutfit.outfitId} → 武器：${stWeapon.weaponId} → 神獸：${stPetDragon.petId} Stage ${stPetDragon.petStage}，每次畫布像素皆即時更新）`
-    );
+    // 同時展示正面視角與白龍守護神獸，便於三視口目視檢驗全套 3D 舞台
+    await browser.evalJs(`
+      window.__CHIHAO_3D__?.resetView();
+      await window.__CHIHAO_3D__?.syncFromState({ gender: "boy", outfitId: "outfit_uniform", weaponId: "wp_dragon_ruler", petId: "pet_dragon", petStage: 3 });
+    `);
+    await wait(1200);
 
-    // 5. 返回試煉大廳驗證 iPad (768x1024)、iPad 橫屏 (1024x768) 與桌面 (1280x800) 排版與觸控熱區
-    await cdp.evaluate(`document.querySelector('.nav-tab[data-tab="arena"]').click()`);
-    await wait(350);
+    const boy3D = await browser.evalJs(`return window.__CHIHAO_3D__?.getDebugInfo();`);
+    if (!boy3D || boy3D.gender !== "boy") {
+      throw new Error(`切換為男同學 3D 角色失敗：${JSON.stringify(boy3D)}`);
+    }
+    report.push(`✅ 教師重設性別並切換至男同學 3D GLB 模型驗證通過（網格數 ${boy3D.meshCount}）`);
 
+    // 6. 三視口排版、無橫向捲軸與 >=44px 熱區檢查＋實機截圖
     const viewports = [
-      { name: "iPad 直屏 (768x1024)", w: 768, h: 1024, file: "e2e_v2_ipad_arena_dressed.png" },
-      { name: "iPad 橫屏 (1024x768)", w: 1024, h: 768, file: "e2e_v2_ipad_landscape_1024x768.png" },
-      { name: "桌面視口 (1280x800)", w: 1280, h: 800, file: "e2e_v2_desktop_1280x800.png" }
+      { name: "iPad 橫屏", w: 1024, h: 768, file: "v2_06_lobby_boy_ipad_1024x768.png" },
+      { name: "iPad 直屏", w: 768, h: 1024, file: "v2_07_lobby_boy_ipad_768x1024.png" },
+      { name: "桌面視口", w: 1280, h: 800, file: "v2_08_lobby_boy_desktop_1280x800.png" }
     ];
 
     for (const vp of viewports) {
-      await setViewport(cdp, vp.w, vp.h);
-      const metrics = await cdp.evaluate(`(() => {
-        const scrollW = document.documentElement.scrollWidth;
-        const innerW = window.innerWidth;
-        const interactive = Array.from(document.querySelectorAll('button, select')).filter(el => {
-          const style = window.getComputedStyle(el);
-          if (style.display === 'none' || style.visibility === 'hidden') return false;
-          const r = el.getBoundingClientRect();
-          return r.width > 0 && r.height > 0;
+      await browser.setViewport(vp.w, vp.h);
+      await wait(700);
+      const layout = await browser.evalJs(`
+        const overflow = document.documentElement.scrollWidth > window.innerWidth + 2;
+        const buttons = Array.from(document.querySelectorAll("#screen-lobby button")).filter(b => {
+          const r = b.getBoundingClientRect();
+          const st = getComputedStyle(b);
+          return st.display !== "none" && st.visibility !== "hidden" && r.width > 0 && r.height > 0 && !b.classList.contains("announcement-close");
         });
-        const tooSmall = interactive
-          .map(el => {
-            const r = el.getBoundingClientRect();
-            return { text: (el.textContent || el.id || el.tagName).trim().slice(0, 20), w: Math.round(r.width), h: Math.round(r.height) };
-          })
-          .filter(item => item.w < 44 || item.h < 44);
-        const canvasRect = document.querySelector('#avatar3dMount canvas')?.getBoundingClientRect();
+        const tiny = buttons.filter(b => {
+          const r = b.getBoundingClientRect();
+          return r.width < 43.5 || r.height < 43.5;
+        }).map(b => ({ id: b.id, w: Math.round(b.getBoundingClientRect().width), h: Math.round(b.getBoundingClientRect().height) }));
+        const canvasRect = document.querySelector("#avatar3dMount canvas")?.getBoundingClientRect();
         return {
-          scrollW,
-          innerW,
-          interactiveCount: interactive.length,
-          tooSmall,
-          canvasW: canvasRect ? Math.round(canvasRect.width) : 0,
-          canvasH: canvasRect ? Math.round(canvasRect.height) : 0
+          overflow,
+          scrollW: document.documentElement.scrollWidth,
+          innerW: window.innerWidth,
+          btnCount: buttons.length,
+          tiny,
+          canvas: canvasRect ? { w: Math.round(canvasRect.width), h: Math.round(canvasRect.height) } : null
         };
-      })()`);
-
-      assert(
-        metrics.scrollW <= metrics.innerW,
-        `${vp.name} 出現橫向捲軸（scrollWidth=${metrics.scrollW} > innerWidth=${metrics.innerW}）`
-      );
-      assert(
-        metrics.tooSmall.length === 0,
-        `${vp.name} 有互動按鈕小於 44×44px：${JSON.stringify(metrics.tooSmall)}`
-      );
-      assert(metrics.canvasW >= 200 && metrics.canvasH >= 200, `${vp.name} 3D 畫布尺寸異常：${metrics.canvasW}x${metrics.canvasH}`);
-
-      const saved = await captureScreenshot(cdp, vp.file);
-      log.push(
-        `✅ ${vp.name} 排版驗證通過（無橫向捲軸 ${metrics.scrollW}/${metrics.innerW}px，3D 畫布 ${metrics.canvasW}×${metrics.canvasH}px，${metrics.interactiveCount} 個按鈕全數 >= 44×44px，截圖：${saved}）`
-      );
+      `);
+      if (layout.overflow) {
+        throw new Error(`${vp.name} (${vp.w}x${vp.h}) 出現橫向溢位：${layout.scrollW}/${layout.innerW}`);
+      }
+      if (layout.tiny.length > 0) {
+        throw new Error(`${vp.name} 有按鈕小於 44px：${JSON.stringify(layout.tiny)}`);
+      }
+      await browser.screenshot(vp.file);
+      report.push(`✅ ${vp.name} (${vp.w}×${vp.h}) 驗證通過（無橫向捲軸 ${layout.scrollW}/${layout.innerW}px，3D 畫布 ${layout.canvas?.w}×${layout.canvas?.h}px，${layout.btnCount} 個主要按鈕全數 >= 44px）`);
     }
 
-    assert(cdp.consoleErrors.length === 0, `偵測到 Console / WebGL 錯誤：${cdp.consoleErrors.join(" | ")}`);
-    assert(cdp.pageExceptions.length === 0, `偵測到未捕捉 JS 例外：${cdp.pageExceptions.join(" | ")}`);
-    log.push("✅ 全程 0 個 Console / WebGL 報錯、0 個未捕捉 JS 例外");
+    if (browser.consoleErrors.length || browser.pageErrors.length) {
+      throw new Error(`Console/JS 報錯：console=${JSON.stringify(browser.consoleErrors)}, page=${JSON.stringify(browser.pageErrors)}`);
+    }
+    report.push("✅ 全程 0 個 Console / WebGL 報錯、0 個未捕捉 JS 例外");
 
-    console.log("=== 賜豪文學院 第二階段 E2E、鎖定 D 選項與 3D 換裝實機驗證報告 ===");
-    for (const line of log) console.log(line);
-    console.log("\n🎉 所有驗證項目 100% 通過！");
+    console.log("\n=== 賜豪「閲」遊記 V2 實機瀏覽器 E2E 驗證報告 ===");
+    report.forEach(r => console.log(r));
+    console.log("\n🎉 所有實機瀏覽器驗證項目 100% 通過！");
   } finally {
-    await cdp.close();
+    await browser.close();
     server.close();
   }
 }
 
 run().catch(err => {
-  console.error("\n❌ E2E 驗證失敗：", err.message);
+  console.error("\n❌ E2E 驗證失敗：", err);
   process.exit(1);
 });

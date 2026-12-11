@@ -6,6 +6,7 @@
 
 import { getLevelInfo, getPetEvolution, getHkTimeString } from "./config.js";
 import { recordRoundProgress, saveProfile } from "./state.js";
+import { cloudSaveStudentProfile, isCloudSyncConfigured } from "./cloud-sync.js";
 import { playTone } from "./audio.js";
 import { shuffleArray, shuffleMcqOptions } from "./mcq-shuffle.js";
 
@@ -60,7 +61,8 @@ export class GameEngine {
     };
 
     document.getElementById("modeSelector").style.display = "none";
-    document.getElementById("questPanel").style.display = "none";
+    const qp = document.getElementById("questPanel");
+    if (qp) qp.style.display = "none";
     document.getElementById("gameStage").style.display = "block";
     this.renderQuestion();
   }
@@ -68,7 +70,8 @@ export class GameEngine {
   exitGame() {
     document.getElementById("gameStage").style.display = "none";
     document.getElementById("modeSelector").style.display = "grid";
-    document.getElementById("questPanel").style.display = "block";
+    const qp = document.getElementById("questPanel");
+    if (qp) qp.style.display = "block";
     this.state = null;
   }
 
@@ -296,6 +299,9 @@ export class GameEngine {
 
     recordRoundProgress(profile, st.modeId, st.correctCount);
     saveProfile(profile);
+    if (isCloudSyncConfigured()) {
+      cloudSaveStudentProfile(profile).catch(() => {});
+    }
 
     if (evolved) {
       playTone("evolve");

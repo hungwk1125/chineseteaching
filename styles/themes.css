@@ -1,67 +1,92 @@
 /* ==========================================================================
-   THEME_CONFIG CSS TOKENS
-   賜豪文學院 — 日式動漫學院風主題系統
-   日後只需新增 [data-theme="..."] 區塊並於 js/config.js 登記即可擴充主題
+   賜豪「閲」遊記 — 四大視覺主題色彩系統（預設：仙山天宮國潮晨曦）
    ========================================================================== */
 
-:root {
-  --bg-page: #FFF7F4;
-  --bg-gradient:
-    radial-gradient(circle at 12% 10%, #FFE4EC 0%, transparent 42%),
-    radial-gradient(circle at 88% 15%, #E0F2FE 0%, transparent 45%),
-    linear-gradient(180deg, #FFF7F4 0%, #FFFDF9 100%);
-  --bg-card: #FFFFFF;
-  --bg-soft: #FFF1F5;
-  --bg-soft-2: #F0F9FF;
-  --text-main: #232946;
-  --text-muted: #5F6C7B;
-  --accent-primary: #E11D48;
-  --accent-primary-hover: #BE123C;
-  --accent-secondary: #0284C7;
-  --accent-gold: #D97706;
-  --accent-gold-bg: #FEF3C7;
-  --accent-emerald: #059669;
-  --accent-emerald-bg: #D1FAE5;
-  --border-color: #F3D5DE;
-  --shadow-card: 0 10px 28px -8px rgba(35, 41, 70, 0.10);
-  --shadow-btn: 0 4px 0 rgba(190, 18, 60, 0.25);
-  --radius-lg: 22px;
-  --radius-md: 14px;
-  --font-sans: "PingFang HK", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+:root,
+[data-theme="celestial"] {
+  --bg-image: url("../assets/images/bg-celestial-academy.jpg");
+  --bg-overlay: radial-gradient(circle at 50% 48%, rgba(255, 224, 150, 0.10) 0%, rgba(22, 34, 42, 0.34) 100%);
+  --panel-bg: linear-gradient(155deg, rgba(20, 68, 72, 0.86), rgba(14, 48, 56, 0.90));
+  --panel-surface: rgba(255, 250, 238, 0.95);
+  --panel-soft: rgba(255, 245, 224, 0.14);
+  --gold-primary: #f4c44e;
+  --gold-bright: #ffe699;
+  --gold-deep: #b87c1e;
+  --jade-accent: #5ef2d6;
+  --accent-primary: #d97706;
+  --accent-secondary: #0f766e;
+  --text-light: #fff9ec;
+  --text-light-muted: #d6ebe6;
+  --text-dark: #2a1f16;
+  --text-muted: #6b5a4a;
+  --border-gold: rgba(235, 193, 102, 0.88);
+  --border-soft: rgba(235, 193, 102, 0.36);
+  --shadow-glass: 0 12px 30px rgba(15, 18, 22, 0.36);
+  --cta-glow: 0 0 28px rgba(255, 200, 74, 0.72), 0 8px 20px rgba(120, 62, 8, 0.45);
+}
 
-  /* 神獸進化光效色票 */
-  --evo-stage2-border: #0EA5E9;
-  --evo-stage2-glow: rgba(14, 165, 233, 0.32);
-  --evo-stage3-border: #F59E0B;
-  --evo-stage3-glow: rgba(245, 158, 11, 0.45);
+[data-theme="sakura"] {
+  --bg-image: linear-gradient(160deg, rgba(255, 238, 246, 0.35), rgba(255, 214, 232, 0.35)), url("../assets/images/bg-celestial-academy.jpg");
+  --bg-overlay: radial-gradient(circle at 50% 45%, rgba(255, 204, 228, 0.22) 0%, rgba(84, 28, 58, 0.42) 100%);
+  --panel-bg: linear-gradient(155deg, rgba(112, 34, 68, 0.84), rgba(74, 22, 48, 0.90));
+  --panel-surface: rgba(255, 248, 251, 0.96);
+  --panel-soft: rgba(255, 220, 236, 0.16);
+  --gold-primary: #f8c663;
+  --gold-bright: #fff0b8;
+  --gold-deep: #be5a7d;
+  --jade-accent: #fda4af;
+  --accent-primary: #e11d48;
+  --accent-secondary: #db2777;
+  --text-light: #fff8fb;
+  --text-light-muted: #fbcfe8;
+  --text-dark: #3b1728;
+  --text-muted: #834b66;
+  --border-gold: rgba(251, 182, 206, 0.90);
+  --border-soft: rgba(244, 114, 182, 0.35);
+  --shadow-glass: 0 12px 30px rgba(56, 12, 34, 0.36);
+  --cta-glow: 0 0 28px rgba(244, 114, 182, 0.68), 0 8px 20px rgba(131, 24, 67, 0.45);
 }
 
 [data-theme="jade"] {
-  --bg-page: #F2FBF7;
-  --bg-gradient:
-    radial-gradient(circle at 10% 10%, #D1FAE5 0%, transparent 42%),
-    radial-gradient(circle at 90% 15%, #FEF3C7 0%, transparent 45%),
-    linear-gradient(180deg, #F2FBF7 0%, #FFFFFF 100%);
-  --bg-soft: #ECFDF5;
-  --bg-soft-2: #FFFBEB;
-  --accent-primary: #059669;
-  --accent-primary-hover: #047857;
-  --accent-secondary: #0D9488;
-  --border-color: #BCEAD5;
-  --shadow-btn: 0 4px 0 rgba(4, 120, 87, 0.25);
+  --bg-image: linear-gradient(160deg, rgba(204, 251, 241, 0.25), rgba(17, 94, 89, 0.28)), url("../assets/images/bg-celestial-academy.jpg");
+  --bg-overlay: radial-gradient(circle at 50% 45%, rgba(153, 246, 228, 0.16) 0%, rgba(11, 54, 56, 0.46) 100%);
+  --panel-bg: linear-gradient(155deg, rgba(13, 84, 82, 0.86), rgba(9, 54, 58, 0.92));
+  --panel-surface: rgba(244, 255, 252, 0.96);
+  --panel-soft: rgba(153, 246, 228, 0.14);
+  --gold-primary: #e8c367;
+  --gold-bright: #fef3c7;
+  --gold-deep: #0f766e;
+  --jade-accent: #5eead4;
+  --accent-primary: #0d9488;
+  --accent-secondary: #0369a1;
+  --text-light: #f0fdfa;
+  --text-light-muted: #99f6e4;
+  --text-dark: #133a38;
+  --text-muted: #467370;
+  --border-gold: rgba(153, 246, 228, 0.82);
+  --border-soft: rgba(94, 234, 212, 0.35);
+  --shadow-glass: 0 12px 30px rgba(8, 38, 40, 0.38);
+  --cta-glow: 0 0 28px rgba(94, 234, 212, 0.65), 0 8px 20px rgba(13, 84, 82, 0.45);
 }
 
 [data-theme="starlight"] {
-  --bg-page: #F3F4FF;
-  --bg-gradient:
-    radial-gradient(circle at 15% 8%, #E0E7FF 0%, transparent 45%),
-    radial-gradient(circle at 85% 20%, #FCE7F3 0%, transparent 45%),
-    linear-gradient(180deg, #F3F4FF 0%, #FAF5FF 100%);
-  --bg-soft: #EEF2FF;
-  --bg-soft-2: #FDF2F8;
-  --accent-primary: #4F46E5;
-  --accent-primary-hover: #4338CA;
-  --accent-secondary: #7C3AED;
-  --border-color: #C7D2FE;
-  --shadow-btn: 0 4px 0 rgba(67, 56, 202, 0.25);
+  --bg-image: linear-gradient(165deg, rgba(30, 27, 75, 0.56), rgba(15, 23, 42, 0.68)), url("../assets/images/bg-celestial-academy.jpg");
+  --bg-overlay: radial-gradient(circle at 50% 45%, rgba(129, 140, 248, 0.22) 0%, rgba(15, 23, 42, 0.68) 100%);
+  --panel-bg: linear-gradient(155deg, rgba(34, 34, 82, 0.88), rgba(20, 22, 58, 0.92));
+  --panel-surface: rgba(248, 248, 255, 0.96);
+  --panel-soft: rgba(165, 180, 252, 0.16);
+  --gold-primary: #facc15;
+  --gold-bright: #fef08a;
+  --gold-deep: #7c3aed;
+  --jade-accent: #93c5fd;
+  --accent-primary: #6366f1;
+  --accent-secondary: #7c3aed;
+  --text-light: #f5f3ff;
+  --text-light-muted: #c7d2fe;
+  --text-dark: #1e1b4b;
+  --text-muted: #5b5a8a;
+  --border-gold: rgba(196, 181, 253, 0.85);
+  --border-soft: rgba(165, 180, 252, 0.36);
+  --shadow-glass: 0 14px 34px rgba(8, 10, 32, 0.48);
+  --cta-glow: 0 0 28px rgba(250, 204, 21, 0.68), 0 8px 22px rgba(49, 46, 129, 0.55);
 }

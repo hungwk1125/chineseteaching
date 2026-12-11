@@ -1,0 +1,12 @@
+name = "chihao-notion-proxy"
+main = "notion-proxy.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://hungwk1125.github.io"
+NOTION_QUESTIONS_DB_ID = ""
+NOTION_SHOP_DB_ID = ""
+NOTION_ANNOUNCEMENTS_DB_ID = ""
+
+# 請勿將 NOTION_TOKEN 直接寫在檔案內！
+# 部署前請執行：npx wrangler secret put NOTION_TOKEN

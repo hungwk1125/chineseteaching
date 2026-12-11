@@ -1,9 +1,10 @@
 /**
- * 賜豪文學院 — 本機存檔、防誤選 PIN 碼與每日／每週任務狀態管理
+ * 賜豪「閲」遊記 — 本機存檔、學生檔案、主題、Notion 與雲端設定狀態管理
  * 全面以 try/catch 保護 localStorage，防止 iPad Safari 私密瀏覽報錯
  */
 
 import {
+  DEFAULT_ANNOUNCEMENTS,
   STUDENT_IDS,
   STUDENT_ID_PATTERN,
   getHkDateKey,
@@ -13,8 +14,13 @@ import {
 export const STORAGE_PREFIX = "chihao_4a_v1_";
 const THEME_KEY = "chihao_theme";
 const LAST_STUDENT_KEY = "chihao_4a_last_student";
+const SESSION_KEY = "chihao_4a_session_v2";
 const CLOUD_URL_KEY = "chihao_4a_cloud_url";
 const CUSTOM_BANK_KEY = "chihao_4a_custom_bank";
+const CUSTOM_SHOP_KEY = "chihao_4a_custom_shop";
+const NOTION_PROXY_KEY = "chihao_4a_notion_proxy";
+const NOTION_AUTO_SYNC_KEY = "chihao_4a_notion_autosync";
+const ANNOUNCEMENTS_KEY = "chihao_4a_announcements";
 
 export function safeGet(key) {
   try {
@@ -57,8 +63,9 @@ export function defaultQuestState() {
 export function defaultProfile(id) {
   return {
     id,
+    gender: null, // null 代表尚未完成「入學登記」選擇男／女角色
     xp: 0,
-    coins: 40, // 新生見面禮 40 賜豪幣，方便試用寶物閣
+    coins: 40, // 新生見面禮 40 賜豪幣，方便試用天宮寶庫
     bestCombo: 0,
     ownedPets: [],
     equippedPet: null,
@@ -68,9 +75,10 @@ export function defaultProfile(id) {
     equippedWeapon: "wp_basic",
     ownedGifts: [],
     pinHash: null,
+    updatedAt: Date.now(),
     questState: defaultQuestState(),
     ledger: [
-      { desc: "賜豪文學院迎新禮金", delta: 40, time: "初始發放" }
+      { desc: "賜豪書院迎新禮金", delta: 40, time: "初始發放" }
     ]
   };
 }
@@ -86,6 +94,10 @@ export function normalizeProfile(rawProfile, fallbackId) {
     id: STUDENT_ID_PATTERN.test(rawProfile?.id) ? rawProfile.id : fallbackId
   };
 
+  merged.gender = merged.gender === "boy" || merged.gender === "girl" ? merged.gender : null;
+  merged.xp = Math.max(0, Number(merged.xp) || 0);
+  merged.coins = Math.max(0, Number(merged.coins) || 0);
+  merged.bestCombo = Math.max(0, Number(merged.bestCombo) || 0);
   merged.ownedPets = Array.isArray(merged.ownedPets) ? merged.ownedPets : [];
   merged.ownedOutfits = Array.isArray(merged.ownedOutfits) ? merged.ownedOutfits : ["outfit_uniform"];
   if (!merged.ownedOutfits.includes("outfit_uniform")) {
@@ -99,6 +111,7 @@ export function normalizeProfile(rawProfile, fallbackId) {
   merged.equippedWeapon = merged.equippedWeapon || "wp_basic";
   merged.ownedGifts = Array.isArray(merged.ownedGifts) ? merged.ownedGifts : [];
   merged.ledger = Array.isArray(merged.ledger) ? merged.ledger : base.ledger;
+  merged.updatedAt = Number(merged.updatedAt) || Date.now();
   merged.questState = {
     ...defaultQuestState(),
     ...(rawProfile?.questState || {})
@@ -141,6 +154,7 @@ export function loadProfile(id) {
 
 export function saveProfile(profile) {
   if (!profile || !STUDENT_ID_PATTERN.test(profile.id)) return false;
+  profile.updatedAt = Date.now();
   return safeSet(STORAGE_PREFIX + profile.id, JSON.stringify(profile));
 }
 
@@ -155,11 +169,35 @@ export function setLastStudentId(id) {
   }
 }
 
+export function getActiveSession() {
+  const raw = safeGet(SESSION_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && STUDENT_ID_PATTERN.test(parsed.studentId)) {
+      return parsed;
+    }
+  } catch {
+    // 忽略
+  }
+  return null;
+}
+
+export function saveActiveSession(studentId, mode = "local") {
+  if (!STUDENT_ID_PATTERN.test(studentId)) return;
+  safeSet(SESSION_KEY, JSON.stringify({ studentId, mode, loggedInAt: Date.now() }));
+  setLastStudentId(studentId);
+}
+
+export function clearActiveSession() {
+  safeRemove(SESSION_KEY);
+}
+
 /**
- * 4 位數字 PIN 碼簡易雜湊（防學生誤選他人學號，純數字鍵盤無自由輸入）
+ * 簡易雜湊（支援 4–6 位數字密碼／PIN 碼）
  */
-export function hashPin(studentId, fourDigits) {
-  const str = `chihao4a::${studentId}::${fourDigits}`;
+export function hashPin(studentId, digits) {
+  const str = `chihao4a::${studentId}::${digits}`;
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
     h ^= str.charCodeAt(i);
@@ -172,14 +210,14 @@ export function hasStudentPin(profile) {
   return Boolean(profile && typeof profile.pinHash === "string" && profile.pinHash.startsWith("pin_"));
 }
 
-export function verifyStudentPin(profile, fourDigits) {
+export function verifyStudentPin(profile, digits) {
   if (!hasStudentPin(profile)) return true;
-  return profile.pinHash === hashPin(profile.id, fourDigits);
+  return profile.pinHash === hashPin(profile.id, digits);
 }
 
-export function setStudentPin(profile, fourDigits) {
-  if (!/^\d{4}$/.test(fourDigits)) return false;
-  profile.pinHash = hashPin(profile.id, fourDigits);
+export function setStudentPin(profile, digits) {
+  if (!/^\d{4,6}$/.test(digits)) return false;
+  profile.pinHash = hashPin(profile.id, digits);
   saveProfile(profile);
   return true;
 }
@@ -281,6 +319,44 @@ export function setCloudEndpoint(url) {
   }
 }
 
+export function getNotionProxyUrl() {
+  return (safeGet(NOTION_PROXY_KEY) || "").trim();
+}
+
+export function setNotionProxyUrl(url) {
+  const clean = (url || "").trim();
+  if (!clean) {
+    safeRemove(NOTION_PROXY_KEY);
+  } else {
+    safeSet(NOTION_PROXY_KEY, clean);
+  }
+}
+
+export function getNotionAutoSync() {
+  return safeGet(NOTION_AUTO_SYNC_KEY) === "1";
+}
+
+export function setNotionAutoSync(enabled) {
+  safeSet(NOTION_AUTO_SYNC_KEY, enabled ? "1" : "0");
+}
+
+export function loadAnnouncements() {
+  const raw = safeGet(ANNOUNCEMENTS_KEY);
+  if (!raw) return DEFAULT_ANNOUNCEMENTS.slice();
+  try {
+    const arr = JSON.parse(raw);
+    if (Array.isArray(arr) && arr.length) return arr;
+  } catch {
+    // 忽略
+  }
+  return DEFAULT_ANNOUNCEMENTS.slice();
+}
+
+export function saveAnnouncements(list) {
+  if (!Array.isArray(list) || !list.length) return;
+  safeSet(ANNOUNCEMENTS_KEY, JSON.stringify(list));
+}
+
 export function loadCustomQuestionBank() {
   const raw = safeGet(CUSTOM_BANK_KEY);
   if (!raw) return null;
@@ -297,4 +373,22 @@ export function saveCustomQuestionBank(bank) {
 
 export function clearCustomQuestionBank() {
   safeRemove(CUSTOM_BANK_KEY);
+}
+
+export function loadCustomShopData() {
+  const raw = safeGet(CUSTOM_SHOP_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function saveCustomShopData(shop) {
+  return safeSet(CUSTOM_SHOP_KEY, JSON.stringify(shop));
+}
+
+export function clearCustomShopData() {
+  safeRemove(CUSTOM_SHOP_KEY);
 }

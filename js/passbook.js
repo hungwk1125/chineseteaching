@@ -4,6 +4,7 @@
 
 import { getLevelInfo, getPetEvolution, getHkTimeString, STUDENT_ID_PATTERN } from "./config.js";
 import { hasStudentPin, normalizeProfile, saveProfile } from "./state.js";
+import { cloudSaveStudentProfile, isCloudSyncConfigured } from "./cloud-sync.js";
 import { playTone } from "./audio.js";
 
 function escapeHtml(str) {
@@ -62,6 +63,13 @@ export function renderPassbookAndInventory(profile, shopCatalog) {
       </div>
     </div>
   `).join("");
+
+  const sidEl = document.getElementById("profileStudentId");
+  if (sidEl) sidEl.textContent = profile.id;
+  const gEl = document.getElementById("profileGenderLabel");
+  if (gEl) {
+    gEl.textContent = profile.gender === "girl" ? "女同學・靈韻仙童" : profile.gender === "boy" ? "男同學・書院少俠" : "未選擇";
+  }
 
   document.getElementById("ownedPetsCount").textContent = profile.ownedPets.length;
   const outfitsCountEl = document.getElementById("ownedOutfitsCount");
@@ -233,6 +241,9 @@ export function buyShopItem({ profile, shopCatalog, cat, id, showToast, onUpdate
   });
 
   saveProfile(profile);
+  if (isCloudSyncConfigured()) {
+    cloudSaveStudentProfile(profile).catch(() => {});
+  }
   playTone("buy");
   showToast(`成功兌換並裝備「${item.name}」！`);
   onUpdated();
@@ -245,6 +256,9 @@ export function equipShopItem({ profile, cat, id, onUpdated, onCelebrate }) {
   if (cat === "outfits") profile.equippedOutfit = id;
   if (cat === "weapons") profile.equippedWeapon = id;
   saveProfile(profile);
+  if (isCloudSyncConfigured()) {
+    cloudSaveStudentProfile(profile).catch(() => {});
+  }
   playTone("good");
   onUpdated();
   if (typeof onCelebrate === "function") onCelebrate("equip");

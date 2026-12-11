@@ -1,62 +1,38 @@
-# 賜豪文學院｜4A 中文勇者試煉
+# 賜豪「閲」遊記｜保良局王賜豪（田心谷）小學 4A 中文科互動教學遊戲網站（V2）
 
 **保良局王賜豪（田心谷）小學・2026–2027 學年 4A 班（`4A01`–`4A30`）第二學期中文科互動學習遊戲網站**
 
-本專案為純靜態前端架構，免登入帳户，專為教室 **iPad Safari** 與桌面瀏覽器優化，可直接透過 **GitHub Pages**、**Cloudflare Pages** 或 **Netlify** 部署。
-
 - **GitHub 倉庫**：https://github.com/hungwk1125/chineseteaching
-- **GitHub Pages 預覽網址（啟用 Pages 後）**：https://hungwk1125.github.io/chineseteaching/
+- **GitHub Pages 正式遊玩網址**：https://hungwk1125.github.io/chineseteaching/
 
 ---
 
-## 主要特色
+## V2 核心升級特色
 
-1. **四大核心試煉模式＋雙預留擴充範疇**
-   - **詞語快閃戰**（`data/questions/vocab.json`，24 題，涵蓋第 13、20、23、25、26、29 課）
-   - **語基大偵探**（`data/questions/grammar.json`，16 題，涵蓋正襯／反襯／非襯托陷阱、舉例／數字／比較／比喻説明手法及明喻／暗喻／借喻）
-   - **標點空降兵**（`data/questions/punctuation.json`，12 題，100% 覆蓋小四 13 種必考標點符號）
-   - **成語擂台賽**（`data/questions/idiom.json`，12 題，100% 覆蓋第二學期 12 個指定成語）
-   - **選擇題洗牌防呆**：含「沒有使用上述手法」、「沒有上述答案」、「以上皆非」、「以上皆是」等總結性選項自動鎖定於 **D 選項**。
-   - **擴充槽**：預留「錯別字診療室」（`typo.json`）與「閲讀理解快問快答」（`reading.json`），教師於右上角 ⚙️ 匯入 JSON 即可啟用。
-
-2. **Three.js Q 版 3D 全身形象＋即時換裝系統**
-   - 使用本機打包之 `vendor/three.module.min.js` 與輕量程式幾何建模（無大型外部 `.glb`），支援 iPad 觸控 360° 旋轉不與頁面捲動衝突。
-   - 支援**學院服飾**（4 款新購服飾＋預設制服）、**右手文具神兵**（4 款）及**腳邊三階進化神獸**（書靈小龍／星墨小狐）即時換裝，並附 WebGL 降級 2D 保護。
-
-3. **賜豪存摺、防誤選保護與全班雲端龍虎榜**
-   - 嚴禁任何學生自由文字輸入框，僅限下拉選擇 `4A01`–`4A30`，切換學號須二次確認並支援選設 **4 位純數字按鈕 PIN 碼**。
-   - 支援 **Base64 跨裝置備份碼**與 **Google Sheets 雲端龍虎榜**（見 [docs/GOOGLE_SHEETS_DEPLOY.md](docs/GOOGLE_SHEETS_DEPLOY.md) 與 `backend/Code.gs`）。
-
-4. **嚴格香港繁體中文規範**
-   - 全站介面、題庫、解析與文件一律使用香港規範字形：**裏、羣、峯、説、閲**。
+1. **學生個人帳户系統（教師開帳＋登入選男／女 3D 角色）**
+   - 不設公開註冊；教師預設開立 `4A01`–`4A30` 及 4–6 位數密碼（預設初始密碼 `0401`–`0430`）。
+   - 首次登入進入「入學登記」雙 3D 預覽畫面選擇**男同學（書院少俠）**或**女同學（靈韻仙童）**，支援接駁 Google Apps Script + Google Sheets（[backend/Code.gs](backend/Code.gs)）跨 iPad 同步進度、賜豪存摺與裝備。
+2. **仙山天宮 × 日系動漫手遊級 UI/UX**
+   - 全屏動態書院背景與飄落金色靈點／靈葉粒子，配備青玉金邊琉璃狀態卡、每日任務、靈山傳書公告、圓形操作塢與發光「取經出征」主鍵，支援 iPad 橫屏（1024×768）、直屏（768×1024）及桌面視口（觸控熱區 `>= 44px`）。
+3. **Three.js `GLTFLoader` + `@pixiv/three-vrm` 卡通 3D 引擎＋Notion CMS**
+   - 載入 `assets/models/` 真實骨骼動畫 `.glb`／`.vrm` 男女雙角色、守護神獸與右手文具神兵，套用三階 **Toon Shading**、賽璐珞外描邊、三點打光（含 Rim Light）及發光青玉蓮花底座，支援 360° 旋轉、歡呼動作與教師後台即時拖放 `.vrm`／`.glb` 預覽替換。
+   - 附標準 Notion 資料庫規格（[docs/NOTION_CMS_SPEC.md](docs/NOTION_CMS_SPEC.md)）與 Cloudflare Worker 安全代理（[backend/cloudflare-worker/notion-proxy.js](backend/cloudflare-worker/notion-proxy.js)）。
+4. **SheetJS（`.xlsx`）Excel 題庫範本下載與一鍵匯入驗證**
+   - 於教師後台（預設管理密碼 `2026`）一鍵下載四分頁 `4A_題庫範本.xlsx`（詞語／語基／標點／成語）。
+   - 上傳後即時檢查必填與答案格式、總結性選項是否已放於 **D 選項**及香港繁體五字形（`裏`、`羣`、`峯`、`説`、`閲`），支援一鍵自動修正、即時預覽、套用遊戲與匯出 `questions.json`。
 
 ---
 
-## 本機預覽與自動化驗證
+## 本機驗證與部署指引
 
-由於網站採用 ES Modules 並透過 `fetch()` 載入 JSON 題庫，請於專案目錄透過本機靜態伺服器開啟：
-
-```bash
-python -m http.server 8080
-```
-
-然後於瀏覽器前往 `http://localhost:8080`。
-
-### 品質與用字驗證指令
-
-```bash
-# 1. 驗證題庫 Schema、13 種標點／12 個成語覆蓋、選擇題鎖定 D 選項及全專案香港規範字形
+```powershell
+# 香港規範五字形、GLB 模型、鎖定 D 選項與 Excel 驗證測試
 node scripts/validate.mjs
 
-# 2. 啟動本機伺服器並以無頭瀏覽器執行完整 E2E、3D 換裝與 iPad 響應式測試
+# 無頭瀏覽器 E2E 與三視口實機截圖測試
 node scripts/e2e.mjs
 ```
 
----
-
-## 啟用 GitHub Pages（讓 4A 同學 iPad 直接遊玩）
-
-1. 將本專案檔案推送至 `https://github.com/hungwk1125/chineseteaching` 的 `main` 分支。
-2. 進入倉庫的 **Settings → Pages**。
-3. 於 **Build and deployment → Source** 選擇 **Deploy from a branch**，分支選擇 `main`、資料夾選擇 `/ (root)`，點擊 **Save**。
-4. 等待約 1–2 分鐘，即可透過 `https://hungwk1125.github.io/chineseteaching/` 讓 4A 同學於 iPad Safari 開啟使用。
+- 跨 iPad 帳户同步部署指南：[docs/CLOUD_SYNC_DEPLOY.md](docs/CLOUD_SYNC_DEPLOY.md)
+- Notion CMS 代理部署指南：[docs/NOTION_CMS_SPEC.md](docs/NOTION_CMS_SPEC.md)
+- 3D 開源 VRM／GLB 模型替換指引：[assets/models/README_MODELS.md](assets/models/README_MODELS.md)

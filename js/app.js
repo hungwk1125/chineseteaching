@@ -1,36 +1,50 @@
 /**
- * 賜豪文學院 — 主應用程式控制器
- * 負責資料載入、UI 協作、每日／每週任務領獎、學號防誤選確認與 4 位數字 PIN 盤
+ * 賜豪「閲」遊記 — V2 主應用程式入口
+ * 完整流程：
+ * 1. 學生個人帳户登入（無公開註冊，4A01–4A30 學號＋4–6 位數密碼）
+ * 2. 首次登入「入學登記」雙 3D 舞台選擇男／女角色形象
+ * 3. 全屏《賜豪「閲」遊記》手遊大廳（青玉金邊琉璃狀態欄、中央 GLTF/VRM 3D 蓮花舞台、每日任務、靈山傳書、右下角操作塢與取經出征）
+ * 4. 天宮寶庫 3D 即時換裝、裝備庫賜豪存摺、4A 龍虎榜、教師五分頁後台（含 Excel 與 Notion CMS）
  */
 
 import {
-  DEFAULT_PET_IMAGE,
+  GENDER_CONFIG,
   STUDENT_IDS,
   THEME_LIST,
   THEME_NAMES,
+  getGenderAvatar,
   getHkTimeString,
   getLevelInfo,
   getPetEvolution
 } from "./config.js";
-import { initAudioUnlock, playTone, toggleSound } from "./audio.js";
 import {
-  clearStudentPin,
-  ensureQuestPeriods,
+  clearActiveSession,
   evaluateQuest,
+  getActiveSession,
   getCloudEndpoint,
   getLastStudentId,
-  hasStudentPin,
+  getNotionAutoSync,
+  getNotionProxyUrl,
+  loadAnnouncements,
   loadCustomQuestionBank,
+  loadCustomShopData,
   loadProfile,
   loadSavedTheme,
   saveProfile,
-  saveTheme,
-  setLastStudentId,
-  setStudentPin,
-  verifyStudentPin
+  saveTheme
 } from "./state.js";
-import { createLeaderboardAdapter } from "./leaderboard.js";
 import {
+  authenticateStudent,
+  loadAccountsMap,
+  selectStudentGender
+} from "./auth.js";
+import { cloudSaveStudentProfile, isCloudSyncConfigured } from "./cloud-sync.js";
+import { initAudioUnlock, isSoundEnabled, playTone, toggleSound } from "./audio.js";
+import { createLeaderboardAdapter } from "./leaderboard.js";
+import { GameEngine } from "./game-engine.js";
+import {
+  DEFAULT_OUTFIT_ITEM,
+  DEFAULT_WEAPON_ITEM,
   buyShopItem,
   equipShopItem,
   exportProfileBackup,
@@ -38,9 +52,26 @@ import {
   renderPassbookAndInventory,
   renderShopView
 } from "./passbook.js";
-import { GameEngine } from "./game-engine.js";
 import { initTeacherTools } from "./teacher-tools.js";
 import { Avatar3DStage } from "./avatar3d.js";
+import { AmbientParticles } from "./particles.js";
+import { syncFromNotionProxy } from "./notion-cms.js";
+
+// ---------- 應用程式全域狀態 ----------
+let modesCatalog = [];
+let shopCatalog = { outfits: [], pets: [], weapons: [], gifts: [] };
+let questsCatalog = [];
+let questionBank = { vocab: [], grammar: [], punctuation: [], idiom: [], typo: [], reading: [] };
+let currentProfile = null;
+let activeShopTab = "outfits";
+let currentTheme = "celestial";
+let leaderboardAdapter = createLeaderboardAdapter(getCloudEndpoint());
+let gameEngine = null;
+let avatar3D = null;
+let ambientParticles = null;
+let onboardingSelectedGender = "boy";
+let onboardingStages = [];
+let toastTimer = null;
 
 function escapeHtml(str) {
   return String(str ?? "")
@@ -50,72 +81,76 @@ function escapeHtml(str) {
     .replaceAll('"', "&quot;");
 }
 
-let modesConfig = [];
-let shopCatalog = { outfits: [], pets: [], weapons: [], gifts: [] };
-let questsConfig = [];
-let questionBank = {
-  vocab: [],
-  grammar: [],
-  punctuation: [],
-  idiom: [],
-  typo: [],
-  reading: []
-};
-
-let currentStudentId = getLastStudentId();
-let profile = loadProfile(currentStudentId);
-let activeShopTab = "outfits";
-let themeIdx = 0;
-let leaderboardAdapter = createLeaderboardAdapter(getCloudEndpoint());
-let gameEngine = null;
-let avatar3d = null;
-
-// 防誤選與 PIN 盤狀態（零自由文字輸入）
-let pinFlow = null; // { kind: 'verify-switch' | 'set-pin', targetId, buffer: '' }
-
 function showToast(msg) {
-  const t = document.getElementById("toast");
-  t.textContent = msg;
-  t.classList.add("show");
-  clearTimeout(window.__toastTimer);
-  window.__toastTimer = setTimeout(() => t.classList.remove("show"), 2500);
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2900);
 }
 
-function closeModal(id) {
-  document.getElementById(id).classList.remove("open");
+function showScreen(screenId) {
+  document.querySelectorAll(".screen-layer").forEach(sec => {
+    sec.classList.toggle("active", sec.id === screenId);
+  });
 }
 
-function applyTheme(name, silent = false) {
-  const safeName = THEME_LIST.includes(name) ? name : "sakura";
-  if (safeName === "sakura") {
-    document.documentElement.removeAttribute("data-theme");
-  } else {
-    document.documentElement.setAttribute("data-theme", safeName);
-  }
-  themeIdx = Math.max(0, THEME_LIST.indexOf(safeName));
-  saveTheme(safeName);
-  if (avatar3d) {
-    avatar3d.setTheme(safeName);
-  }
-  if (!silent) {
-    showToast(`已切換至「${THEME_NAMES[safeName]}」`);
+function openOverlay(overlayId) {
+  const el = document.getElementById(overlayId);
+  if (!el) return;
+  el.classList.add("open");
+
+  if (overlayId === "overlay-shop") {
+    dockAvatar3DStage("shop");
+    renderShop();
+  } else if (overlayId === "overlay-profile") {
+    renderPassbookAndInventory(currentProfile, shopCatalog);
+  } else if (overlayId === "overlay-leaderboard") {
+    renderLeaderboard();
+  } else if (overlayId === "overlay-quests") {
+    renderQuests();
+  } else if (overlayId === "overlay-arena") {
+    renderModeCards();
   }
 }
 
+function closeOverlay(overlayId) {
+  const el = document.getElementById(overlayId);
+  if (el) el.classList.remove("open");
+
+  if (overlayId === "overlay-shop") {
+    dockAvatar3DStage("lobby");
+  }
+  if (overlayId === "overlay-arena" && gameEngine?.isActive()) {
+    gameEngine.exitGame();
+  }
+}
+
+function applyTheme(themeName, silent = false) {
+  currentTheme = THEME_LIST.includes(themeName) ? themeName : "celestial";
+  document.documentElement.setAttribute("data-theme", currentTheme);
+  saveTheme(currentTheme);
+  ambientParticles?.setTheme(currentTheme);
+  if (avatar3D) avatar3D.syncFromState({ theme: currentTheme });
+  if (!silent) showToast(`已切換至「${THEME_NAMES[currentTheme]}」`);
+}
+
+// ---------- 載入靜態 JSON 資料 ----------
 async function fetchJson(path) {
   const res = await fetch(path, { cache: "no-store" });
-  if (!res.ok) throw new Error(`無法載入 ${path} (${res.status})`);
+  if (!res.ok) throw new Error(`無法載入 ${path}`);
   return res.json();
 }
 
 async function loadDefaultQuestionBank() {
-  const loaded = {};
-  await Promise.all(
-    modesConfig.map(async mode => {
+  const entries = await Promise.all(
+    modesCatalog.map(async m => {
       try {
-        loaded[mode.id] = await fetchJson(mode.dataFile);
+        const list = await fetchJson(m.dataFile);
+        return [m.id, Array.isArray(list) ? list : []];
       } catch {
-        loaded[mode.id] = [];
+        return [m.id, []];
       }
     })
   );
@@ -126,203 +161,303 @@ async function loadDefaultQuestionBank() {
     idiom: [],
     typo: [],
     reading: [],
-    ...loaded
+    ...Object.fromEntries(entries)
   };
 }
 
-/* ==========================================================================
-   UI 渲染：主角欄（含神獸進化）、每日／每週任務、模式卡片、龍虎榜
-   ========================================================================== */
-function renderHero() {
-  const lv = getLevelInfo(profile.xp);
-  document.getElementById("headerCoins").textContent = profile.coins;
-  document.getElementById("shopCoins").textContent = profile.coins;
-  document.getElementById("heroStudentId").textContent = profile.id;
-  document.getElementById("heroLevelBadge").textContent = `Lv.${lv.level}`;
-  document.getElementById("heroTitleTag").textContent = lv.title;
-  document.getElementById("heroXpText").textContent = `${lv.intoLevel} / ${lv.nextReq}`;
-  document.getElementById("heroXpFill").style.width = `${lv.intoLevel}%`;
-  document.getElementById("heroBestCombo").textContent = profile.bestCombo;
+// ---------- 3D 舞台停駐（大廳與天宮寶庫共用單一 WebGL Context） ----------
+function dockAvatar3DStage(target) {
+  const box = document.getElementById("avatar3dStageBox");
+  const lobbyHost = document.getElementById("lobbyAvatarHost");
+  const shopHost = document.getElementById("shopAvatarHost");
+  if (!box || !lobbyHost || !shopHost) return;
 
-  const pinIndicator = document.getElementById("headerPinIndicator");
-  if (pinIndicator) {
-    pinIndicator.textContent = hasStudentPin(profile) ? "🔒" : "";
-    pinIndicator.title = hasStudentPin(profile) ? "已啟用 4 位數字 PIN 碼保護" : "";
+  const host = target === "shop" ? shopHost : lobbyHost;
+  if (box.parentElement !== host) {
+    host.appendChild(box);
   }
+  requestAnimationFrame(() => avatar3D?.resize());
+}
 
-  const wp = shopCatalog.weapons.find(w => w.id === profile.equippedWeapon);
-  const wpName = wp ? wp.name : "木製練習筆";
-  document.getElementById("heroWeaponName").textContent = wpName;
+function syncAvatar3D() {
+  if (!avatar3D || !currentProfile) return;
+  const lv = getLevelInfo(currentProfile.xp);
+  const pet = (shopCatalog.pets || []).find(p => p.id === currentProfile.equippedPet);
+  const petEvo = getPetEvolution(pet, lv.level);
 
-  const outfit = (shopCatalog.outfits || []).find(o => o.id === profile.equippedOutfit);
-  const outfitName = outfit ? outfit.name : "賜豪學院制服";
-  const heroOutfitEl = document.getElementById("heroOutfitName");
-  if (heroOutfitEl) heroOutfitEl.textContent = outfitName;
+  avatar3D.syncFromState({
+    gender: currentProfile.gender || "boy",
+    outfitId: currentProfile.equippedOutfit || "outfit_uniform",
+    weaponId: currentProfile.equippedWeapon || "wp_basic",
+    petId: currentProfile.equippedPet || null,
+    petStage: petEvo ? petEvo.stage : 1,
+    theme: currentTheme
+  });
+}
 
-  const petBox = document.getElementById("heroPetBox");
-  const petImg = document.getElementById("heroPetImg");
-  const petNameEl = document.getElementById("heroPetName");
-  const petBuffEl = document.getElementById("heroPetBuff");
+function disposeOnboarding3D() {
+  onboardingStages.forEach(s => s?.dispose?.());
+  onboardingStages = [];
+}
 
-  petBox.classList.remove("pet-evo-2", "pet-evo-3");
-  const pet = shopCatalog.pets.find(p => p.id === profile.equippedPet);
-  let petStage = 1;
-  let petDisplayName = "尚未領養";
-  if (pet) {
-    const evo = getPetEvolution(pet, lv.level);
-    petStage = evo.stage;
-    petDisplayName = `${evo.title}（${evo.badge}）`;
-    petImg.src = pet.img;
-    petNameEl.innerHTML = `${escapeHtml(evo.title)}<span class="pet-evo-badge evo-${evo.stage}">${escapeHtml(evo.badge)}</span>`;
-    petBuffEl.textContent = evo.buffText;
-    if (evo.stage >= 2) {
-      petBox.classList.add(`pet-evo-${evo.stage}`);
+function enterOnboardingScreen() {
+  if (!currentProfile) return;
+  document.getElementById("onboardStudentId").textContent = currentProfile.id;
+  onboardingSelectedGender = "boy";
+  updateOnboardingSelectionUI();
+  showScreen("screen-onboarding");
+
+  disposeOnboarding3D();
+  requestAnimationFrame(() => {
+    const boyMount = document.getElementById("onboardBoyMount");
+    const girlMount = document.getElementById("onboardGirlMount");
+    if (boyMount && girlMount) {
+      const sBoy = new Avatar3DStage(boyMount, { compact: true, fixedGender: "boy" });
+      const sGirl = new Avatar3DStage(girlMount, { compact: true, fixedGender: "girl" });
+      onboardingStages = [sBoy, sGirl];
     }
-  } else {
-    petImg.src = DEFAULT_PET_IMAGE;
-    petNameEl.textContent = "尚未領養";
-    petBuffEl.textContent = "前往寶物閣領養神獸！";
+  });
+}
+
+function updateOnboardingSelectionUI() {
+  document.querySelectorAll(".gender-choice-card").forEach(card => {
+    card.classList.toggle("selected", card.dataset.gender === onboardingSelectedGender);
+  });
+}
+
+function enterLobbyScreen() {
+  disposeOnboarding3D();
+  showScreen("screen-lobby");
+
+  if (!avatar3D) {
+    const mount = document.getElementById("avatar3dMount");
+    const fallback = document.getElementById("avatar2dFallback");
+    avatar3D = new Avatar3DStage(mount, { fallbackEl: fallback });
+    // 開放除錯資訊給自動化測試腳本驗證 3D 狀態
+    window.__CHIHAO_3D__ = avatar3D;
   }
 
-  // 同步更新 3D 全身形象（服飾、右手武器、腳邊神獸與進化光效）
-  if (avatar3d) {
-    avatar3d.updateAppearance({
-      outfitId: profile.equippedOutfit || "outfit_uniform",
-      weaponId: profile.equippedWeapon || "wp_basic",
-      petId: profile.equippedPet || null,
-      petStage,
-      theme: THEME_LIST[themeIdx] || "sakura"
-    });
-  }
+  dockAvatar3DStage("lobby");
+  renderAll();
+  renderAnnouncements();
+}
 
-  const shopSummary = document.getElementById("shopEquippedSummary");
-  if (shopSummary) {
-    shopSummary.innerHTML = `👘 <strong>${escapeHtml(outfitName)}</strong>｜🖌️ <strong>${escapeHtml(wpName)}</strong><br/>🐉 神獸：<strong>${escapeHtml(petDisplayName)}</strong>`;
+// ---------- UI 渲染 ----------
+function renderAnnouncements(list = null) {
+  const announcements = list || loadAnnouncements();
+  const textEl = document.getElementById("announcementText");
+  const banner = document.getElementById("announcementBanner");
+  if (textEl && announcements.length) {
+    textEl.textContent = announcements[0];
+    if (banner) banner.style.display = "flex";
   }
 }
 
+function renderLobbyHud() {
+  if (!currentProfile) return;
+  const lv = getLevelInfo(currentProfile.xp);
+  const avatarSrc = getGenderAvatar(currentProfile.gender);
+  const genderCfg = GENDER_CONFIG[currentProfile.gender] || GENDER_CONFIG.boy;
+
+  document.getElementById("hudAvatarImg").src = avatarSrc;
+  document.getElementById("fallbackAvatarImg").src = avatarSrc;
+  document.getElementById("hudLevelBadge").textContent = `Lv.${lv.level}`;
+  document.getElementById("hudRankName").textContent = lv.title;
+  document.getElementById("hudStudentTag").textContent = `${currentProfile.id}・${genderCfg.label}`;
+  document.getElementById("hudXpText").textContent = `${lv.intoLevel} / ${lv.nextReq}`;
+  document.getElementById("hudXpFill").style.width = `${(lv.intoLevel / lv.nextReq) * 100}%`;
+  document.getElementById("hudBestCombo").textContent = String(currentProfile.bestCombo || 0);
+  document.getElementById("hudCoins").textContent = String(currentProfile.coins || 0);
+  document.getElementById("shopCoins").textContent = String(currentProfile.coins || 0);
+
+  const pet = (shopCatalog.pets || []).find(p => p.id === currentProfile.equippedPet);
+  const petEvo = getPetEvolution(pet, lv.level);
+  document.getElementById("hudPetTag").textContent = pet
+    ? `🐉 ${petEvo.title}（${petEvo.badge}）`
+    : "🐉 未領養神獸";
+
+  // 寶物閣裝備摘要
+  const outfitObj = currentProfile.equippedOutfit === "outfit_uniform"
+    ? DEFAULT_OUTFIT_ITEM
+    : (shopCatalog.outfits || []).find(o => o.id === currentProfile.equippedOutfit) || DEFAULT_OUTFIT_ITEM;
+  const wpObj = currentProfile.equippedWeapon === "wp_basic"
+    ? DEFAULT_WEAPON_ITEM
+    : (shopCatalog.weapons || []).find(w => w.id === currentProfile.equippedWeapon) || DEFAULT_WEAPON_ITEM;
+  const summaryEl = document.getElementById("shopEquippedSummary");
+  if (summaryEl) {
+    summaryEl.textContent = `${genderCfg.label}｜${outfitObj.name}｜${wpObj.name}｜${pet ? petEvo.title : "未裝備神獸"}`;
+  }
+
+  syncAvatar3D();
+}
+
 function renderQuests() {
+  if (!currentProfile) return;
   const grid = document.getElementById("questGrid");
-  if (!grid) return;
+  let claimableAny = false;
+  let primarySummary = "今日任務全部完成！";
+  let primaryPct = 100;
+  let pickedPrimary = false;
 
-  ensureQuestPeriods(profile);
-  grid.innerHTML = questsConfig.map(quest => {
-    const status = evaluateQuest(profile, quest);
-    const periodLabel = quest.period === "weekly" ? "每週挑戰" : "每日任務";
-    const itemCls = status.claimed
-      ? "quest-claimed"
-      : status.claimable
-      ? "quest-ready"
-      : "";
+  const cardsHtml = questsCatalog.map(q => {
+    const st = evaluateQuest(currentProfile, q);
+    const pct = Math.round((st.current / st.target) * 100);
+    if (st.claimable) claimableAny = true;
+    if (!pickedPrimary && !st.claimed) {
+      pickedPrimary = true;
+      primarySummary = `${q.title}（${st.current} / ${st.target}）`;
+      primaryPct = pct;
+    }
 
+    const periodTag = q.period === "weekly" ? "每週挑戰" : "每日任務";
     let btnHtml = "";
-    if (status.claimed) {
-      btnHtml = `<button type="button" class="quest-claim-btn pending" disabled>✅ 已領獎</button>`;
-    } else if (status.claimable) {
-      btnHtml = `<button type="button" class="quest-claim-btn ready" data-claim-quest="${quest.id}">領取 +${quest.rewardCoins}💰</button>`;
+    if (st.claimed) {
+      btnHtml = `<button type="button" class="btn-light" style="width:100%;" disabled>✅ 已領取</button>`;
+    } else if (st.claimable) {
+      btnHtml = `<button type="button" class="btn-gold" style="width:100%;" data-claim-quest="${q.id}">🎁 領取 +${q.rewardCoins} 幣 / +${q.rewardXp} XP</button>`;
     } else {
-      btnHtml = `<button type="button" class="quest-claim-btn pending" disabled>${status.current} / ${status.target}</button>`;
+      btnHtml = `<button type="button" class="btn-light" style="width:100%;" disabled>進行中（${st.current}/${st.target}）</button>`;
     }
 
     return `
-      <div class="quest-item ${itemCls}">
-        <div class="quest-info">
-          <div class="quest-title-row">
-            <span>${quest.icon} ${escapeHtml(quest.title)}</span>
-            <span class="quest-period-tag ${quest.period}">${periodLabel}</span>
-          </div>
-          <div class="quest-desc">${escapeHtml(quest.description)}</div>
-          <div class="quest-progress-text">獎勵：+${quest.rewardCoins} 賜豪幣、+${quest.rewardXp} XP</div>
+      <div class="quest-item ${st.claimable ? "claimable" : ""}">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>${escapeHtml(q.title)}</strong>
+          <span class="mode-badge">${periodTag}</span>
+        </div>
+        <div style="font-size:0.82rem;color:var(--text-muted);">${escapeHtml(q.description)}</div>
+        <div class="quest-progress-bar">
+          <div class="quest-progress-fill" style="width:${pct}%"></div>
         </div>
         ${btnHtml}
       </div>
     `;
   }).join("");
 
-  grid.querySelectorAll("button[data-claim-quest]").forEach(btn => {
-    btn.addEventListener("click", () => claimQuestReward(btn.dataset.claimQuest));
-  });
+  if (grid) {
+    grid.innerHTML = cardsHtml;
+    grid.querySelectorAll("[data-claim-quest]").forEach(btn => {
+      btn.addEventListener("click", () => claimQuestReward(btn.dataset.claimQuest));
+    });
+  }
+
+  // 同步更新大廳左下角迷你任務卡
+  const sumEl = document.getElementById("lobbyQuestSummary");
+  const fillEl = document.getElementById("lobbyQuestFill");
+  const dotEl = document.getElementById("questClaimDot");
+  if (sumEl) sumEl.textContent = primarySummary;
+  if (fillEl) fillEl.style.width = `${primaryPct}%`;
+  if (dotEl) dotEl.style.display = claimableAny ? "inline-flex" : "none";
 }
 
 function claimQuestReward(questId) {
-  const quest = questsConfig.find(q => q.id === questId);
-  if (!quest) return;
-  const status = evaluateQuest(profile, quest);
-  if (!status.claimable) return;
+  const q = questsCatalog.find(x => x.id === questId);
+  if (!q || !currentProfile) return;
+  const st = evaluateQuest(currentProfile, q);
+  if (!st.claimable) return;
 
-  const claimedList = quest.period === "weekly"
-    ? profile.questState.weeklyClaimed
-    : profile.questState.dailyClaimed;
-  claimedList.push(quest.id);
+  const list = q.period === "weekly"
+    ? currentProfile.questState.weeklyClaimed
+    : currentProfile.questState.dailyClaimed;
+  list.push(q.id);
 
-  profile.coins += quest.rewardCoins;
-  profile.xp += quest.rewardXp;
-  profile.ledger.push({
-    desc: `${quest.period === "weekly" ? "每週挑戰" : "每日任務"}「${quest.title}」獎勵`,
-    delta: quest.rewardCoins,
+  currentProfile.coins += q.rewardCoins;
+  currentProfile.xp += q.rewardXp;
+  currentProfile.ledger.push({
+    desc: `完成任務「${q.title}」獎勵`,
+    delta: q.rewardCoins,
     time: getHkTimeString()
   });
 
-  saveProfile(profile);
-  playTone("quest");
-  if (avatar3d) avatar3d.celebrate("levelup");
-  showToast(`🎉 已領取「${quest.title}」獎勵：+${quest.rewardCoins} 賜豪幣、+${quest.rewardXp} XP！`);
+  saveProfile(currentProfile);
+  if (isCloudSyncConfigured()) cloudSaveStudentProfile(currentProfile).catch(() => {});
+  playTone("evolve");
+  avatar3D?.triggerCelebrate();
+  showToast(`🎁 已領取「${q.title}」：+${q.rewardCoins} 賜豪幣、+${q.rewardXp} 修為 XP！`);
   renderAll();
 }
 
 function renderModeCards() {
   const container = document.getElementById("modeSelector");
   if (!container) return;
-
-  container.innerHTML = modesConfig.map(mode => {
-    const count = (questionBank[mode.id] || []).length;
-    const available = count > 0;
-    const isReserved = !available;
-    const btnText = available
-      ? `${mode.buttonLabel.replace(/（\d+題）/, "")}（${Math.min(mode.questionCount, count)}題）`
-      : "待教師匯入題庫 JSON 啟用";
-
+  container.innerHTML = modesCatalog.map(m => {
+    const count = (questionBank[m.id] || []).length;
+    const locked = count === 0;
     return `
-      <div class="mode-card ${isReserved ? "mode-reserved" : ""}" data-mode-card="${mode.id}">
+      <div class="mode-card ${locked ? "locked" : ""}">
         <div>
           <div class="mode-top">
-            <div class="mode-icon">${mode.icon}</div>
-            <span class="mode-badge">${escapeHtml(mode.badge)}${available ? `・共 ${count} 題` : ""}</span>
+            <div class="mode-icon">${m.icon}</div>
+            <span class="mode-badge">${escapeHtml(m.badge)}（${count}題）</span>
           </div>
-          <h3>${escapeHtml(mode.title)}</h3>
-          <p>${escapeHtml(mode.description)}</p>
+          <h3>${escapeHtml(m.title)}</h3>
+          <p>${escapeHtml(m.description)}</p>
         </div>
-        <button
-          type="button"
-          class="${available ? "btn-primary" : "btn-secondary"}"
-          data-start-mode="${mode.id}"
-          ${available ? "" : "disabled"}
-        >${escapeHtml(btnText)}</button>
+        <button type="button" class="${locked ? "btn-light" : "btn-gold"}" data-start-mode="${m.id}" style="width:100%;">
+          ${locked ? "🔒 待教師匯入題庫解鎖" : `⚔️ ${escapeHtml(m.buttonLabel)}`}
+        </button>
       </div>
     `;
   }).join("");
 
-  container.querySelectorAll("button[data-start-mode]").forEach(btn => {
+  container.querySelectorAll("[data-start-mode]").forEach(btn => {
     btn.addEventListener("click", () => {
       gameEngine.startGame(btn.dataset.startMode);
     });
   });
 }
 
-async function renderLeaderboard() {
-  const badge = document.getElementById("leaderboardBadge");
-  const tbody = document.getElementById("leaderboardBody");
-  const result = await leaderboardAdapter.fetchRankings(profile);
+function renderShop() {
+  if (!currentProfile) return;
+  renderShopView({
+    profile: currentProfile,
+    shopCatalog,
+    activeShopTab,
+    onBuy: (cat, id) => {
+      buyShopItem({
+        profile: currentProfile,
+        shopCatalog,
+        cat,
+        id,
+        showToast,
+        onUpdated: () => renderAll(),
+        onCelebrate: () => avatar3D?.triggerCelebrate()
+      });
+    },
+    onEquip: (cat, id) => {
+      equipShopItem({
+        profile: currentProfile,
+        cat,
+        id,
+        onUpdated: () => renderAll(),
+        onCelebrate: () => avatar3D?.triggerCelebrate()
+      });
+    }
+  });
+}
 
+async function renderLeaderboard() {
+  if (!currentProfile) return;
+  const result = await leaderboardAdapter.fetchRankings(currentProfile);
+  const badge = document.getElementById("leaderboardBadge");
   if (badge) badge.textContent = result.badgeText;
-  tbody.innerHTML = result.rows.map((r, idx) => {
-    const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${idx + 1}`;
-    const title = getLevelInfo(r.xp).title;
+
+  const myIndex = result.rows.findIndex(r => r.isMe);
+  const rankBadge = document.getElementById("hudClassRank");
+  if (rankBadge) {
+    rankBadge.textContent = myIndex !== -1 ? `🏅 4A 班第 ${myIndex + 1} 名` : "🏅 4A 班榜";
+  }
+
+  const tbody = document.getElementById("leaderboardBody");
+  if (!tbody) return;
+  tbody.innerHTML = result.rows.map((r, i) => {
+    const lv = getLevelInfo(r.xp);
+    const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`;
     return `
-      <tr class="${r.isMe ? "me-row" : ""}">
+      <tr class="${r.isMe ? "me" : ""}">
         <td>${medal}</td>
-        <td>${escapeHtml(r.id)}${r.isMe ? "（你）" : ""}</td>
-        <td>${escapeHtml(title)}</td>
+        <td>${escapeHtml(r.id)}${r.isMe ? "（我）" : ""}</td>
+        <td>Lv.${lv.level} ${escapeHtml(lv.title)}</td>
         <td>${r.xp} XP</td>
         <td>🔥 ${r.bestCombo}</td>
       </tr>
@@ -331,345 +466,280 @@ async function renderLeaderboard() {
 }
 
 function renderAll() {
-  renderHero();
+  if (!currentProfile) return;
+  renderLobbyHud();
   renderQuests();
   renderModeCards();
-  renderPassbookAndInventory(profile, shopCatalog);
-  renderShopView({
-    profile,
-    shopCatalog,
-    activeShopTab,
-    onBuy: (cat, id) => buyShopItem({
-      profile,
-      shopCatalog,
-      cat,
-      id,
-      showToast,
-      onUpdated: renderAll,
-      onCelebrate: kind => avatar3d && avatar3d.celebrate(kind)
-    }),
-    onEquip: (cat, id) => equipShopItem({
-      profile,
-      cat,
-      id,
-      onUpdated: renderAll,
-      onCelebrate: kind => avatar3d && avatar3d.celebrate(kind)
-    })
-  });
+  renderPassbookAndInventory(currentProfile, shopCatalog);
+  renderShop();
   renderLeaderboard();
 }
 
-/* ==========================================================================
-   防誤選切換確認與 4 位數字 PIN 鍵盤
-   ========================================================================== */
-function completeStudentSwitch(targetId) {
-  currentStudentId = targetId;
-  setLastStudentId(currentStudentId);
-  profile = loadProfile(currentStudentId);
-  document.getElementById("studentSelect").value = currentStudentId;
-  if (gameEngine && gameEngine.isActive()) gameEngine.exitGame();
-  closeModal("studentSwitchModal");
-  closeModal("pinModal");
-  renderAll();
-  showToast(`已切換至 ${currentStudentId}`);
-}
+// ---------- 登入與入學登記綁定 ----------
+function initLoginAndOnboardingUI() {
+  loadAccountsMap(); // 預載 4A01–4A30 教師開帳名單
+  const select = document.getElementById("loginStudentSelect");
+  const pwdInput = document.getElementById("loginPasswordInput");
+  const errEl = document.getElementById("loginErrorMsg");
+  const syncHint = document.getElementById("loginSyncHint");
 
-function requestStudentSwitch(targetId) {
-  if (targetId === currentStudentId) return;
-  const targetProfile = loadProfile(targetId);
+  select.innerHTML = STUDENT_IDS.map(id => `<option value="${id}">${id} 號同學</option>`).join("");
+  select.value = getLastStudentId();
 
-  if (hasStudentPin(targetProfile)) {
-    openPinModal({
-      kind: "verify-switch",
-      targetId,
-      title: `🔒 請輸入 ${targetId} 的 4 位數字 PIN 碼`,
-      subtitle: "為防止同學在共用 iPad 誤選他人學號，請點按數字鍵盤解鎖。"
-    });
-  } else {
-    document.getElementById("switchTargetLabel").textContent = targetId;
-    document.getElementById("switchConfirmBtn").dataset.targetId = targetId;
-    document.getElementById("studentSwitchModal").classList.add("open");
+  if (syncHint) {
+    syncHint.textContent = isCloudSyncConfigured()
+      ? "☁️ 已接駁跨 iPad 雲端同步資料庫"
+      : "本機開箱即用模式（預設初始密碼如 4A01 為 0401；教師可於右上角 ⚙️ 接駁雲端同步）";
   }
-}
 
-function openPinModal({ kind, targetId, title, subtitle }) {
-  pinFlow = { kind, targetId, buffer: "" };
-  document.getElementById("pinModalTitle").textContent = title;
-  document.getElementById("pinModalSubtitle").textContent = subtitle;
-  document.getElementById("pinErrorMsg").textContent = "";
-  updatePinDots();
-  document.getElementById("pinModal").classList.add("open");
-}
-
-function updatePinDots() {
-  const dots = document.querySelectorAll("#pinDots .pin-dot");
-  const len = pinFlow ? pinFlow.buffer.length : 0;
-  dots.forEach((dot, i) => {
-    const filled = i < len;
-    dot.classList.toggle("filled", filled);
-    dot.textContent = filled ? "●" : "";
-  });
-}
-
-function handlePinDigit(digit) {
-  if (!pinFlow || pinFlow.buffer.length >= 4) return;
-  pinFlow.buffer += digit;
-  document.getElementById("pinErrorMsg").textContent = "";
-  updatePinDots();
-
-  if (pinFlow.buffer.length === 4) {
-    if (pinFlow.kind === "verify-switch") {
-      const targetProfile = loadProfile(pinFlow.targetId);
-      if (verifyStudentPin(targetProfile, pinFlow.buffer)) {
-        playTone("good");
-        completeStudentSwitch(pinFlow.targetId);
-      } else {
-        playTone("bad");
-        pinFlow.buffer = "";
-        updatePinDots();
-        document.getElementById("pinErrorMsg").textContent = "PIN 碼不正確，請重新輸入（如忘記可請老師於 ⚙️ 清除）。";
+  // iPad 觸控數字鍵盤
+  document.querySelectorAll("#loginNumpad [data-digit]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (pwdInput.value.length < 6) {
+        pwdInput.value += btn.dataset.digit;
+        errEl.textContent = "";
       }
-    } else if (pinFlow.kind === "set-pin") {
-      setStudentPin(profile, pinFlow.buffer);
-      playTone("buy");
-      closeModal("pinModal");
-      renderAll();
-      showToast(`🔒 已為 ${profile.id} 啟用 4 位數字 PIN 碼保護！`);
+    });
+  });
+
+  document.getElementById("loginClearBtn")?.addEventListener("click", () => {
+    pwdInput.value = "";
+    errEl.textContent = "";
+  });
+
+  document.getElementById("loginBackspaceBtn")?.addEventListener("click", () => {
+    pwdInput.value = pwdInput.value.slice(0, -1);
+    errEl.textContent = "";
+  });
+
+  async function submitLogin() {
+    errEl.textContent = "";
+    const res = await authenticateStudent(select.value, pwdInput.value);
+    if (!res.ok) {
+      playTone("bad");
+      errEl.textContent = res.message;
+      return;
     }
-  }
-}
 
-function cancelPinOrSwitch() {
-  document.getElementById("studentSelect").value = currentStudentId;
-  pinFlow = null;
-  closeModal("studentSwitchModal");
-  closeModal("pinModal");
-}
-
-/* ==========================================================================
-   啟動與事件綁定
-   ========================================================================== */
-async function bootstrap() {
-  initAudioUnlock();
-
-  try {
-    const [modes, shop, quests] = await Promise.all([
-      fetchJson("data/modes.json"),
-      fetchJson("data/shop.json"),
-      fetchJson("data/quests.json")
-    ]);
-    modesConfig = modes;
-    shopCatalog = shop;
-    questsConfig = quests;
-
-    const customBank = loadCustomQuestionBank();
-    if (customBank) {
-      questionBank = {
-        vocab: [],
-        grammar: [],
-        punctuation: [],
-        idiom: [],
-        typo: [],
-        reading: [],
-        ...customBank
-      };
-    } else {
-      await loadDefaultQuestionBank();
-    }
-  } catch (err) {
-    console.error(err);
-    showToast("載入題庫檔案時發生錯誤，請以靜態網頁伺服器開啟本站。");
-  }
-
-  // 建立 4A01–4A30 學號下拉選單（嚴禁任何自由文字輸入）
-  const sel = document.getElementById("studentSelect");
-  sel.innerHTML = "";
-  for (const code of STUDENT_IDS) {
-    const opt = document.createElement("option");
-    opt.value = code;
-    opt.textContent = code;
-    sel.appendChild(opt);
-  }
-  sel.value = currentStudentId;
-  sel.addEventListener("change", () => {
-    requestStudentSwitch(sel.value);
-  });
-
-  // 初始化 Three.js Q 版 3D 全身角色舞台（單一 WebGL Context，於大廳與寶物閣之間平滑停駐）
-  avatar3d = new Avatar3DStage({
-    mountEl: document.getElementById("avatar3dMount"),
-    fallbackEl: document.getElementById("avatar2dFallback")
-  });
-  window.__chihaoAvatar3D = avatar3d;
-
-  document.getElementById("avatarResetBtn").addEventListener("click", () => {
-    if (avatar3d) avatar3d.resetView();
-  });
-  document.getElementById("avatarJumpBtn").addEventListener("click", () => {
+    currentProfile = res.profile;
+    pwdInput.value = "";
     playTone("good");
-    if (avatar3d) avatar3d.celebrate("correct");
-  });
 
-  function dockAvatarStage(tabName) {
-    const stageBox = document.getElementById("avatar3dStageBox");
-    const targetHost = tabName === "shop"
-      ? document.getElementById("shopAvatarHost")
-      : document.getElementById("arenaAvatarHost");
-    if (stageBox && targetHost && stageBox.parentElement !== targetHost) {
-      targetHost.appendChild(stageBox);
+    if (res.needsOnboarding) {
+      enterOnboardingScreen();
+    } else {
+      enterLobbyScreen();
+      showToast(`歡迎回來，${currentProfile.id}！`);
     }
   }
 
-  // 主分頁導覽
-  document.querySelectorAll(".nav-tab").forEach(btn => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".nav-tab").forEach(b => b.classList.remove("active"));
-      document.querySelectorAll(".view-section").forEach(v => v.classList.remove("active"));
-      btn.classList.add("active");
-      const tab = btn.dataset.tab;
-      document.getElementById("view-" + tab).classList.add("active");
-      if (tab === "arena" || tab === "shop") {
-        dockAvatarStage(tab);
-      }
-      if (tab === "leaderboard") {
-        renderLeaderboard();
+  document.getElementById("loginSubmitBtn")?.addEventListener("click", submitLogin);
+  pwdInput?.addEventListener("keydown", e => {
+    if (e.key === "Enter") submitLogin();
+  });
+
+  // 入學登記：選擇男／女 3D 角色
+  document.querySelectorAll(".gender-choice-card").forEach(card => {
+    const pick = () => {
+      onboardingSelectedGender = card.dataset.gender === "girl" ? "girl" : "boy";
+      updateOnboardingSelectionUI();
+      playTone("good");
+      const stageIdx = onboardingSelectedGender === "girl" ? 1 : 0;
+      onboardingStages[stageIdx]?.triggerCelebrate();
+    };
+    card.addEventListener("click", pick);
+    card.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        pick();
       }
     });
   });
 
-  // 寶物閣分頁
-  document.querySelectorAll(".shop-tab").forEach(btn => {
-    btn.addEventListener("click", () => {
-      activeShopTab = btn.dataset.shop;
-      document.querySelectorAll(".shop-tab").forEach(b => b.classList.toggle("active", b === btn));
-      renderAll();
+  document.getElementById("confirmGenderBtn")?.addEventListener("click", async () => {
+    if (!currentProfile) return;
+    await selectStudentGender(currentProfile, onboardingSelectedGender);
+    playTone("evolve");
+    enterLobbyScreen();
+    avatar3D?.triggerCelebrate();
+    const gLabel = onboardingSelectedGender === "girl" ? "女同學・靈韻仙童" : "男同學・書院少俠";
+    showToast(`入學登記完成！已設定你的 3D 形象為「${gLabel}」`);
+  });
+}
+
+// ---------- 大廳按鈕與事件綁定 ----------
+function bindLobbyEvents() {
+  // 覆蓋層開關
+  document.getElementById("openBattleBtn")?.addEventListener("click", () => openOverlay("overlay-arena"));
+  document.getElementById("openModesDockBtn")?.addEventListener("click", () => openOverlay("overlay-arena"));
+  document.getElementById("openShopDockBtn")?.addEventListener("click", () => openOverlay("overlay-shop"));
+  document.getElementById("quickDressBtn")?.addEventListener("click", () => openOverlay("overlay-shop"));
+  document.getElementById("openProfileDockBtn")?.addEventListener("click", () => openOverlay("overlay-profile"));
+  document.getElementById("openLeaderboardBtn")?.addEventListener("click", () => openOverlay("overlay-leaderboard"));
+  document.getElementById("openQuestsBtn")?.addEventListener("click", () => openOverlay("overlay-quests"));
+
+  document.querySelectorAll("[data-close-overlay]").forEach(btn => {
+    btn.addEventListener("click", () => closeOverlay(btn.dataset.closeOverlay));
+  });
+
+  // 3D 舞台快捷按鈕
+  document.getElementById("avatarSpinBtn")?.addEventListener("click", () => {
+    avatar3D?.rotateBy(Math.PI * 0.65);
+    showToast("提示：亦可用手指或滑鼠直接在角色身上 360° 拖曳旋轉！");
+  });
+  document.getElementById("avatarResetBtn")?.addEventListener("click", () => avatar3D?.resetView());
+  document.getElementById("avatarJumpBtn")?.addEventListener("click", () => {
+    playTone("good");
+    avatar3D?.triggerCelebrate();
+  });
+
+  // 音效、主題、公告、登出
+  document.getElementById("soundToggleBtn")?.addEventListener("click", e => {
+    toggleSound();
+    e.currentTarget.textContent = isSoundEnabled() ? "🔊" : "🔇";
+    showToast(isSoundEnabled() ? "已開啟音效" : "已關閉音效");
+  });
+
+  document.getElementById("themeCycleBtn")?.addEventListener("click", () => {
+    const nextIdx = (THEME_LIST.indexOf(currentTheme) + 1) % THEME_LIST.length;
+    applyTheme(THEME_LIST[nextIdx]);
+  });
+
+  document.getElementById("closeAnnouncementBtn")?.addEventListener("click", () => {
+    const b = document.getElementById("announcementBanner");
+    if (b) b.style.display = "none";
+  });
+
+  document.getElementById("logoutBtn")?.addEventListener("click", () => {
+    clearActiveSession();
+    currentProfile = null;
+    document.querySelectorAll(".overlay-view.open").forEach(el => el.classList.remove("open"));
+    showScreen("screen-login");
+    showToast("已安全登出帳户");
+  });
+
+  // 遊戲戰場按鈕
+  document.getElementById("exitGameBtn")?.addEventListener("click", () => gameEngine?.exitGame());
+  document.getElementById("nextQuestionBtn")?.addEventListener("click", () => gameEngine?.nextQuestion());
+
+  // 商店分類
+  document.querySelectorAll(".shop-tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      activeShopTab = tab.dataset.shop;
+      document.querySelectorAll(".shop-tab").forEach(t => t.classList.toggle("active", t === tab));
+      renderShop();
     });
   });
 
-  // 音效與主題快捷鍵
-  document.getElementById("soundToggleBtn").addEventListener("click", () => {
-    const on = toggleSound();
-    document.getElementById("soundToggleBtn").textContent = on ? "🔊" : "🔇";
-  });
-
-  document.getElementById("themeCycleBtn").addEventListener("click", () => {
-    themeIdx = (themeIdx + 1) % THEME_LIST.length;
-    applyTheme(THEME_LIST[themeIdx]);
-  });
-
-  // 遊戲引擎初始化
-  gameEngine = new GameEngine({
-    getProfile: () => profile,
-    getShopCatalog: () => shopCatalog,
-    getModes: () => modesConfig,
-    getQuestionBank: () => questionBank,
-    getLeaderboardAdapter: () => leaderboardAdapter,
-    showToast,
-    onRenderAll: renderAll,
-    onCelebrate: kind => avatar3d && avatar3d.celebrate(kind)
-  });
-
-  document.getElementById("exitGameBtn").addEventListener("click", () => gameEngine.exitGame());
-  document.getElementById("nextQuestionBtn").addEventListener("click", () => gameEngine.nextQuestion());
-
-  // 備份碼按鈕
-  document.getElementById("exportBackupBtn").addEventListener("click", () => exportProfileBackup(profile, showToast));
-  document.getElementById("openBackupBtn").addEventListener("click", () => {
+  // 龍虎榜刷新與備份碼
+  document.getElementById("refreshLeaderboardBtn")?.addEventListener("click", () => renderLeaderboard());
+  document.getElementById("exportBackupBtn")?.addEventListener("click", () => exportProfileBackup(currentProfile, showToast));
+  document.getElementById("openBackupBtn")?.addEventListener("click", () => {
     document.getElementById("backupInput").value = "";
     document.getElementById("backupModal").classList.add("open");
   });
-  document.getElementById("importBackupBtn").addEventListener("click", () => {
+  document.getElementById("importBackupBtn")?.addEventListener("click", () => {
     importProfileBackup({
       rawCode: document.getElementById("backupInput").value,
       showToast,
       onRestored: restored => {
-        currentStudentId = restored.id;
-        setLastStudentId(currentStudentId);
-        profile = restored;
-        document.getElementById("studentSelect").value = currentStudentId;
-        closeModal("backupModal");
+        currentProfile = restored;
+        closeOverlay("backupModal");
         renderAll();
       }
     });
   });
+}
 
-  // 學號防誤選確認彈窗
-  document.getElementById("switchConfirmBtn").addEventListener("click", e => {
-    const targetId = e.currentTarget.dataset.targetId;
-    if (targetId) completeStudentSwitch(targetId);
-  });
-  document.getElementById("switchCancelBtn").addEventListener("click", cancelPinOrSwitch);
-  document.getElementById("switchCloseBtn").addEventListener("click", cancelPinOrSwitch);
+// ---------- 啟動初始化 ----------
+async function boot() {
+  initAudioUnlock();
+  ambientParticles = new AmbientParticles(document.getElementById("particlesCanvas"));
+  applyTheme(loadSavedTheme() || "celestial", true);
 
-  // PIN 碼管理與純按鈕數字鍵盤
-  document.getElementById("pinManageBtn").addEventListener("click", () => {
-    openPinModal({
-      kind: "set-pin",
-      targetId: profile.id,
-      title: `🔐 為 ${profile.id} 設定 4 位數字 PIN 碼`,
-      subtitle: "請點按 4 個數字；之後切換至你的學號時便須輸入此 PIN 碼。"
-    });
-  });
-  document.getElementById("pinRemoveBtn").addEventListener("click", () => {
-    clearStudentPin(profile);
-    renderAll();
-    showToast(`已移除 ${profile.id} 的 PIN 碼保護`);
-  });
-  document.querySelectorAll(".pin-key[data-digit]").forEach(btn => {
-    btn.addEventListener("click", () => handlePinDigit(btn.dataset.digit));
-  });
-  document.getElementById("pinBackspaceBtn").addEventListener("click", () => {
-    if (!pinFlow || !pinFlow.buffer.length) return;
-    pinFlow.buffer = pinFlow.buffer.slice(0, -1);
-    updatePinDots();
-  });
-  document.getElementById("pinClearBtn").addEventListener("click", () => {
-    if (!pinFlow) return;
-    pinFlow.buffer = "";
-    updatePinDots();
-  });
-  document.getElementById("pinCancelBtn").addEventListener("click", cancelPinOrSwitch);
-  document.getElementById("pinCloseBtn").addEventListener("click", cancelPinOrSwitch);
+  try {
+    [modesCatalog, shopCatalog, questsCatalog] = await Promise.all([
+      fetchJson("data/modes.json"),
+      fetchJson("data/shop.json"),
+      fetchJson("data/quests.json")
+    ]);
+    const customShop = loadCustomShopData();
+    if (customShop) shopCatalog = { ...shopCatalog, ...customShop };
 
-  // 龍虎榜手動刷新
-  document.getElementById("refreshLeaderboardBtn").addEventListener("click", () => {
-    renderLeaderboard();
-    showToast("龍虎榜已刷新");
+    const customBank = loadCustomQuestionBank();
+    if (customBank) {
+      questionBank = { typo: [], reading: [], ...customBank };
+    } else {
+      await loadDefaultQuestionBank();
+    }
+  } catch (err) {
+    console.error("[Boot] 載入初始資料失敗：", err);
+    showToast("載入題庫資料時發生錯誤，請以本機伺服器或 GitHub Pages 開啟");
+  }
+
+  gameEngine = new GameEngine({
+    getProfile: () => currentProfile,
+    getShopCatalog: () => shopCatalog,
+    getModes: () => modesCatalog,
+    getQuestionBank: () => questionBank,
+    getLeaderboardAdapter: () => leaderboardAdapter,
+    showToast,
+    onRenderAll: () => renderAll(),
+    onCelebrate: () => avatar3D?.triggerCelebrate()
   });
 
-  // 通用模態窗關閉按鈕
-  document.querySelectorAll("[data-close-modal]").forEach(btn => {
-    btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
-  });
+  initLoginAndOnboardingUI();
+  bindLobbyEvents();
 
-  // 教師設定工具
   initTeacherTools({
     getQuestionBank: () => questionBank,
-    setQuestionBank: next => {
-      questionBank = next;
-    },
-    reloadDefaultQuestionBank: loadDefaultQuestionBank,
-    getProfile: () => profile,
-    setProfile: next => {
-      profile = next;
-    },
-    applyTheme: name => applyTheme(name, false),
+    setQuestionBank: next => { questionBank = next; },
+    setShopCatalog: next => { shopCatalog = { ...shopCatalog, ...next }; },
+    reloadDefaultQuestionBank: () => loadDefaultQuestionBank(),
+    getProfile: () => currentProfile,
+    setProfile: next => { currentProfile = next; },
+    getAvatarStage: () => avatar3D,
+    applyTheme: t => applyTheme(t),
     onCloudUrlChanged: url => {
       leaderboardAdapter = createLeaderboardAdapter(url);
       renderLeaderboard();
     },
-    onRenderAll: renderAll,
+    onAnnouncementsUpdated: list => renderAnnouncements(list),
+    onTriggerOnboardingIfNeeded: () => {
+      if (currentProfile && !currentProfile.gender) {
+        closeOverlay("teacherModal");
+        enterOnboardingScreen();
+      }
+    },
+    onRenderAll: () => renderAll(),
     showToast,
-    closeModal
+    closeOverlay
   });
 
-  // 套用已儲存主題
-  const savedTheme = loadSavedTheme();
-  if (savedTheme && THEME_LIST.includes(savedTheme)) {
-    applyTheme(savedTheme, true);
+  // 如已啟用 Notion 自動同步，於背景靜默拉取最新題庫與公告
+  if (getNotionAutoSync() && getNotionProxyUrl()) {
+    syncFromNotionProxy({ forceRefresh: false }).then(res => {
+      if (res.ok) {
+        if (res.questionBank) questionBank = res.questionBank;
+        if (res.shopCatalog) shopCatalog = { ...shopCatalog, ...res.shopCatalog };
+        if (res.announcements) renderAnnouncements(res.announcements);
+        if (currentProfile) renderAll();
+      }
+    });
   }
 
-  renderAll();
+  // 若先前已有登入工作階段，自動恢復進入對應畫面
+  const session = getActiveSession();
+  if (session?.studentId) {
+    currentProfile = loadProfile(session.studentId);
+    if (!currentProfile.gender) {
+      enterOnboardingScreen();
+    } else {
+      enterLobbyScreen();
+    }
+  } else {
+    showScreen("screen-login");
+  }
 }
 
-bootstrap();
+boot();
