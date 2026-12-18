@@ -79,36 +79,35 @@
   ],
   "outfits": [
     {
-      "id": "outfit_sakura_cape",
-      "name": "櫻花學院披風",
-      "price": 40,
-      "emoji": "🌸",
-      "buffText": "每次答對額外 +1 賜豪幣（粉櫻斗篷配金邊領扣）",
+      "id": "outfit_summer_uniform",
+      "name": "保良局夏季校服",
+      "price": 0,
+      "emoji": "👔",
+      "buffText": "4A 班經典短袖白恤衫校服（預設外觀，隨角色自動切換男女款）"
+    },
+    {
+      "id": "outfit_pe_kit",
+      "name": "PLK 夏季運動服",
+      "price": 35,
+      "emoji": "🎽",
+      "buffText": "每次答對額外 +1 賜豪幣（活力藍黃 PLK 運動衫配黑短褲）",
       "bonusCoin": 1
     },
     {
-      "id": "outfit_scholar_robe",
-      "name": "翰林學士禮服",
-      "price": 70,
-      "emoji": "🎓",
-      "buffText": "每次完成練習額外 +8 XP（靛藍學士袍配流蘇學士帽）",
+      "id": "outfit_winter_uniform",
+      "name": "保良局冬季校服",
+      "price": 60,
+      "emoji": "🎀",
+      "buffText": "每次完成練習額外 +8 XP（長袖恤衫配校呔／蝴蝶結與百褶裙）",
       "bonusXp": 8
     },
     {
-      "id": "outfit_jade_hanfu",
-      "name": "翠竹書院儒衫",
-      "price": 85,
-      "emoji": "🎋",
-      "buffText": "連擊時額外 +2 賜豪幣（青竹儒衫配雲紋玉帶）",
-      "bonusComboCoin": 2
-    },
-    {
-      "id": "outfit_festival_gala",
-      "name": "星耀節日禮服",
-      "price": 115,
-      "emoji": "👑",
-      "buffText": "答對 +2 賜豪幣、完成 +10 XP（皇家星冠禮服配星夜披肩）",
-      "bonusCoin": 2,
+      "id": "outfit_winter_sweater",
+      "name": "冬季冷衫校服",
+      "price": 90,
+      "emoji": "🧥",
+      "buffText": "連擊時 +2 賜豪幣、完成 +10 XP（男生開胸冷衫外套／女生 V 領針織背心）",
+      "bonusComboCoin": 2,
       "bonusXp": 10
     }
   ],
