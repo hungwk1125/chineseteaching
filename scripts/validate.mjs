@@ -219,6 +219,29 @@ function checkVendorAndModels() {
     }
   }
   pass("仙山天宮背景、男女 Q 版頭像與神獸插畫素材完整存在");
+
+  const uniformSprites = [
+    "boy_summer_front.png", "boy_summer_back.png",
+    "boy_pe_front.png", "boy_pe_back.png",
+    "boy_winter_front.png", "boy_winter_back.png",
+    "boy_sweater_front.png", "boy_sweater_back.png",
+    "girl_summer_front.png", "girl_summer_back.png",
+    "girl_pe_front.png", "girl_pe_back.png",
+    "girl_winter_front.png", "girl_winter_back.png",
+    "girl_sweater_front.png", "girl_sweater_back.png"
+  ];
+  for (const fname of uniformSprites) {
+    const p = path.join(ROOT, "assets/avatars", fname);
+    if (!fs.existsSync(p)) {
+      fail(`缺少保良局校服正背面去背圖：assets/avatars/${fname}`);
+      continue;
+    }
+    const hdr = fs.readFileSync(p).subarray(0, 4);
+    if (!(hdr[0] === 0x89 && hdr[1] === 0x50 && hdr[2] === 0x4e && hdr[3] === 0x47)) {
+      fail(`無效的 PNG 檔頭：assets/avatars/${fname}`);
+    }
+  }
+  pass(`16 張保良局男女正背面去背校服素材（8 套正背面）驗證通過`);
 }
 
 /* 5. SheetJS Excel 範本生成與三大驗證單元測試 */

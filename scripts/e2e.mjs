@@ -53,6 +53,7 @@ function startStaticServer() {
         return;
       }
       if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        console.error(`[404] ${cleanUrl}`);
         res.writeHead(404);
         res.end("Not Found");
         return;
@@ -244,16 +245,18 @@ async function run() {
   try {
     await browser.setViewport(1024, 768);
     await browser.send("Page.navigate", { url });
-    await wait(1600);
-
-    // 1. 登入頁驗證（無公開註冊、選擇 4A05 + 0405）
-    const loginCheck = await browser.evalJs(`
-      const active = document.getElementById("screen-login").classList.contains("active");
-      const opts = document.getElementById("loginStudentSelect").options.length;
-      return { active, opts };
-    `);
+    let loginCheck = { active: false, opts: 0 };
+    for (let i = 0; i < 20; i++) {
+      await wait(300);
+      loginCheck = await browser.evalJs(`
+        const active = document.getElementById("screen-login").classList.contains("active");
+        const opts = document.getElementById("loginStudentSelect").options.length;
+        return { active, opts };
+      `);
+      if (loginCheck.opts === 30) break;
+    }
     if (!loginCheck.active || loginCheck.opts !== 30) {
-      throw new Error(`登入畫面狀態異常：${JSON.stringify(loginCheck)}`);
+      throw new Error(`登入畫面狀態異常：${JSON.stringify(loginCheck)} | console=${JSON.stringify(browser.consoleErrors)} | page=${JSON.stringify(browser.pageErrors)}`);
     }
     await browser.screenshot("v2_01_login_ipad_landscape.png");
     report.push("✅ 學生個人帳户登入畫面驗證通過（預設 4A01–4A30 共 30 個教師開立帳户，零公開註冊）");
@@ -297,26 +300,33 @@ async function run() {
     await browser.screenshot("v2_03_lobby_girl_ipad_1024x768.png");
     report.push(`✅ iPad 橫屏 (1024×768) 全屏大廳＋女同學 3D GLB 模型渲染通過（網格數 ${girl3D.info.meshCount}）`);
 
-    // 3. 360° 旋轉與天宮寶庫即時換裝驗證
+    // 3. 360° 旋轉與天宮寶庫即時換裝驗證（兌換 PLK 夏季運動服並檢視正背面）
     await browser.evalJs(`
-      window.__CHIHAO_3D__.rotateBy(1.1);
       document.getElementById("openShopDockBtn").click();
     `);
-    await wait(900);
+    await wait(700);
     await browser.evalJs(`
-      // 購買櫻花學院披風 (40 賜豪幣) 即時試穿
-      const buyBtn = document.querySelector('#shopGrid button[data-action="buy"][data-id="outfit_sakura_cape"]');
+      // 購買 PLK 夏季運動服 (35 賜豪幣) 即時試穿
+      const buyBtn = document.querySelector('#shopGrid button[data-action="buy"][data-id="outfit_pe_kit"]');
       if (buyBtn) buyBtn.click();
     `);
-    await wait(900);
-    const rotAfter = await browser.evalJs(`return window.__CHIHAO_3D__.getDebugInfo();`);
-    if (rotAfter.outfitId !== "outfit_sakura_cape") {
-      throw new Error("天宮寶庫即時換裝未更新 3D 服飾狀態");
+    await wait(1100);
+    const rotFront = await browser.evalJs(`return window.__CHIHAO_3D__.getDebugInfo();`);
+    if (rotFront.outfitId !== "outfit_pe_kit" || !rotFront.texturesLoaded) {
+      throw new Error(`天宮寶庫即時換裝未更新 3D 保良局校服狀態：${JSON.stringify(rotFront)}`);
     }
     await browser.screenshot("v2_04_shop_3d_dressup.png");
+
+    // 旋轉 180° 檢視真實背面校服
+    await browser.evalJs(`window.__CHIHAO_3D__.rotateBy(Math.PI);`);
+    await wait(950);
+    const rotAfter = await browser.evalJs(`return window.__CHIHAO_3D__.getDebugInfo();`);
+    await browser.screenshot("v2_04b_shop_back_view.png");
+    await browser.evalJs(`window.__CHIHAO_3D__.resetView();`);
+    await wait(450);
     await browser.evalJs(`document.querySelector('[data-close-overlay="overlay-shop"]').click();`);
     await wait(450);
-    report.push(`✅ 3D 360° 旋轉（rotY=${rotAfter.rotY} rad）與天宮寶庫即時換裝驗證通過`);
+    report.push(`✅ 3D 雙面立體校服正背面 180° 旋轉（rotY=${rotAfter.rotY} rad）與天宮寶庫即時換裝（${rotFront.frontTextureUrl} / ${rotFront.backTextureUrl}）驗證通過`);
 
     // 4. 教師管理後台：驗證 Excel 範本下載＋錯誤檔攔截＋一鍵修正＋套用
     await browser.evalJs(`
