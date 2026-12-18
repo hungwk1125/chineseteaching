@@ -1,1131 +1,1019 @@
 /**
- * 賜豪「閲」遊記 — Three.js GLTFLoader + @pixiv/three-vrm 卡通渲染 3D 角色引擎
- * 核心升級特性：
- * - 嚴格以 GLTFLoader + VRMLoaderPlugin 載入 assets/models/ 之真實骨骼動畫 .glb / .vrm 男女角色、神獸與神兵
- * - 自動套用三階 Toon Shading（MeshToonMaterial / VRM MToon）、Inverted-Hull 賽璐珞外描邊
- * - 三點打光（暖金主光＋柔天藍補光＋輪廓光 Rim Light）＋柔和地面陰影＋發光青玉蓮花底座
- * - 真實骨骼動畫（AnimationMixer 播放 Idle 呼吸擺動與 Cheer 歡呼跳躍，並支援 VRM Humanoid 骨骼）
- * - 支援男女角色專屬換裝、右手骨骼掛載 3D 神兵、腳邊跟隨 3D 神獸及教師即時預覽替換 .vrm/.glb
+ * 賜豪「閲」遊記 — Three.js 3D 雙面立體保良局校服人偶＋即時換裝引擎（V2 全介面相容版）
+ * 特性：
+ * - 以 16 張正背面真實保良局王賜豪（田心谷）小學校服去背原畫建構多層厚邊 3D 雙面立體人偶
+ * - 正面與背面 360° 旋轉精準對齊，支援男同學／女同學及 4 款校服套裝（共 8 組正背面外觀）
+ * - 右側浮空 3D 文房神兵（4 款）＋ 左側腳邊 3D 進化神獸（書靈小龍／星墨小狐 Lv.1–Lv.5）
+ * - 完整相容 V2 大廳、雙 3D 入學選角（compact 模式）、天宮寶庫試穿與教師自訂 .glb 預覽
+ * - iPad Safari 觸控 360° 旋轉（touch-action: pan-y）＋ WebGL 降級 2D 保護
  */
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 
-// 依性別區分服飾配色，讓男女同學換裝皆具鮮明細節
-const OUTFIT_PALETTES = {
-  boy: {
-    outfit_uniform: {
-      OutfitPrimary: 0xc2272d,
-      OutfitInner: 0xfcf6e8,
-      OutfitTrim: 0xf3be3c,
-      OutfitAccent: 0x1ea694,
-      OutfitBottom: 0x26314c,
-      Shoes: 0x4a2719,
-      accessory: "none"
-    },
-    outfit_sakura_cape: {
-      OutfitPrimary: 0xe85a8b,
-      OutfitInner: 0xfff5f8,
-      OutfitTrim: 0xf9cf58,
-      OutfitAccent: 0xf472b6,
-      OutfitBottom: 0x4c1d3d,
-      Shoes: 0x6b2144,
-      accessory: "sakura_cape"
-    },
-    outfit_scholar_robe: {
-      OutfitPrimary: 0x2d3a8c,
-      OutfitInner: 0xf1f5ff,
-      OutfitTrim: 0xf5b935,
-      OutfitAccent: 0x3b82f6,
-      OutfitBottom: 0x1b2254,
-      Shoes: 0x1e293b,
-      accessory: "scholar_hat"
-    },
-    outfit_jade_hanfu: {
-      OutfitPrimary: 0x0f8a7d,
-      OutfitInner: 0xf0fdfa,
-      OutfitTrim: 0xf4c44e,
-      OutfitAccent: 0x2dd4bf,
-      OutfitBottom: 0x114e4a,
-      Shoes: 0x1a3f3c,
-      accessory: "jade_sash"
-    },
-    outfit_festival_gala: {
-      OutfitPrimary: 0x5b21b6,
-      OutfitInner: 0xfef8e6,
-      OutfitTrim: 0xfacc15,
-      OutfitAccent: 0xf59e0b,
-      OutfitBottom: 0x2e1065,
-      Shoes: 0x29184d,
-      accessory: "star_crown"
-    }
-  },
-  girl: {
-    outfit_uniform: {
-      OutfitPrimary: 0x1e948c,
-      OutfitInner: 0xfff9f0,
-      OutfitTrim: 0xf5c84c,
-      OutfitAccent: 0xf27292,
-      OutfitBottom: 0xfaf5eb,
-      Shoes: 0x5c302c,
-      accessory: "none"
-    },
-    outfit_sakura_cape: {
-      OutfitPrimary: 0xf472b6,
-      OutfitInner: 0xfff3f7,
-      OutfitTrim: 0xfde047,
-      OutfitAccent: 0xfda4af,
-      OutfitBottom: 0xffe4ec,
-      Shoes: 0x831843,
-      accessory: "sakura_cape"
-    },
-    outfit_scholar_robe: {
-      OutfitPrimary: 0x3b48a8,
-      OutfitInner: 0xf5f7ff,
-      OutfitTrim: 0xf6c445,
-      OutfitAccent: 0x60a5fa,
-      OutfitBottom: 0xe6ecff,
-      Shoes: 0x242c5c,
-      accessory: "scholar_hat"
-    },
-    outfit_jade_hanfu: {
-      OutfitPrimary: 0x149a8e,
-      OutfitInner: 0xf2fdfa,
-      OutfitTrim: 0xf5c842,
-      OutfitAccent: 0x5eead4,
-      OutfitBottom: 0xdcfcf7,
-      Shoes: 0x134e4a,
-      accessory: "jade_sash"
-    },
-    outfit_festival_gala: {
-      OutfitPrimary: 0x6d28d9,
-      OutfitInner: 0xfff9ec,
-      OutfitTrim: 0xfde047,
-      OutfitAccent: 0xf9a8d4,
-      OutfitBottom: 0xf3e8ff,
-      Shoes: 0x3b1870,
-      accessory: "star_crown"
-    }
-  }
+export const UNIFORM_TEXTURE_KEYS = {
+  outfit_summer_uniform: "summer",
+  outfit_pe_kit: "pe",
+  outfit_winter_uniform: "winter",
+  outfit_winter_sweater: "sweater",
+  // 舊版存檔與測試名稱相容對映
+  outfit_uniform: "summer",
+  outfit_sakura_cape: "pe",
+  outfit_scholar_robe: "winter",
+  outfit_jade_hanfu: "winter",
+  outfit_festival_gala: "sweater"
 };
 
 const THEME_LIGHTS = {
-  celestial: {
-    key: 0xfff4dc,
-    hemiSky: 0xfff7e6,
-    hemiGround: 0x3a6f68,
-    rim: 0xffd268,
-    lotusCore: 0x68f2de,
-    lotusPetal: 0x2b8b7f,
-    lotusGold: 0xf4c44e
-  },
-  sakura: {
-    key: 0xfff5f8,
-    hemiSky: 0xffeef4,
-    hemiGround: 0xd88ca8,
-    rim: 0xffb3d1,
-    lotusCore: 0xffb6d9,
-    lotusPetal: 0xd95f94,
-    lotusGold: 0xf6c959
-  },
-  jade: {
-    key: 0xf6fffe,
-    hemiSky: 0xe6fffa,
-    hemiGround: 0x2f7d73,
-    rim: 0x7ff5e3,
-    lotusCore: 0x5ef2d6,
-    lotusPetal: 0x197f73,
-    lotusGold: 0xf2c85b
-  },
-  starlight: {
-    key: 0xf3f1ff,
-    hemiSky: 0xdbe2ff,
-    hemiGround: 0x3a3275,
-    rim: 0xa78bfa,
-    lotusCore: 0x93c5fd,
-    lotusPetal: 0x4c3c99,
-    lotusGold: 0xfacc15
-  }
+  celestial: { hemiSky: 0xf0fdfa, hemiGround: 0xfde68a, rim: 0x38bdf8, stage: 0xecfeff, ring: 0xf59e0b, acrylic: 0xdffaf6 },
+  sakura: { hemiSky: 0xfff5f8, hemiGround: 0xfbcfe8, rim: 0xf472b6, stage: 0xfff1f5, ring: 0xf59e0b, acrylic: 0xffe4ec },
+  jade: { hemiSky: 0xf0fdfa, hemiGround: 0x99f6e4, rim: 0x14b8a6, stage: 0xecfeff, ring: 0x0ea5e9, acrylic: 0xdffaf6 },
+  starlight: { hemiSky: 0xeef2ff, hemiGround: 0xc7d2fe, rim: 0x818cf8, stage: 0xf5f3ff, ring: 0xfbbf24, acrylic: 0xe8e5ff }
 };
 
-function createToonGradientTexture() {
-  const data = new Uint8Array([
-    138, 138, 146, 255,
-    208, 206, 210, 255,
-    255, 255, 255, 255
-  ]);
-  const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  return tex;
+export function resolveAvatarUrls(gender, outfitId) {
+  const safeGender = gender === "girl" ? "girl" : "boy";
+  const key = UNIFORM_TEXTURE_KEYS[outfitId] || "summer";
+  return {
+    front: `assets/avatars/${safeGender}_${key}_front.png`,
+    back: `assets/avatars/${safeGender}_${key}_back.png`
+  };
 }
 
-function createOutlineMaterial(color = 0x3d241c) {
-  return new THREE.MeshBasicMaterial({
+function makeMat(color, opts = {}) {
+  return new THREE.MeshStandardMaterial({
     color,
-    side: THREE.BackSide,
-    transparent: true,
-    opacity: 0.82
+    roughness: opts.roughness ?? 0.5,
+    metalness: opts.metalness ?? 0.1,
+    emissive: opts.emissive ?? 0x000000,
+    emissiveIntensity: opts.emissiveIntensity ?? 0,
+    transparent: Boolean(opts.transparent),
+    opacity: opts.opacity ?? 1,
+    side: opts.doubleSided ? THREE.DoubleSide : THREE.FrontSide
   });
 }
 
-function disposeObject3D(root) {
-  if (!root) return;
-  root.traverse(obj => {
-    if (obj.isMesh) {
-      obj.geometry?.dispose?.();
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      mats.forEach(m => {
-        if (!m) return;
-        if (m.map) m.map.dispose?.();
-        m.dispose?.();
-      });
-    }
-  });
-}
-
-/**
- * 打造參考圖同款「青玉金邊發光蓮花光環底座」
- */
-function buildLotusPedestal(themeCfg) {
-  const group = new THREE.Group();
-  group.name = "LotusPedestal";
-
-  // 外圈金色雲紋底座
-  const baseMat = new THREE.MeshToonMaterial({ color: 0x1c5c58 });
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: themeCfg.lotusGold,
-    roughness: 0.28,
-    metalness: 0.55,
-    emissive: 0x5c3c00,
-    emissiveIntensity: 0.22
-  });
-  const petalMat = new THREE.MeshToonMaterial({
-    color: themeCfg.lotusPetal,
-    emissive: 0x0b3a36,
-    emissiveIntensity: 0.18
-  });
-  const coreMat = new THREE.MeshBasicMaterial({
-    color: themeCfg.lotusCore,
-    transparent: true,
-    opacity: 0.72
-  });
-
-  // 底座圓盤
-  const baseDisc = new THREE.Mesh(new THREE.CylinderGeometry(1.06, 1.18, 0.14, 40), baseMat);
-  baseDisc.position.y = -0.09;
-  baseDisc.receiveShadow = true;
-  group.add(baseDisc);
-
-  // 金色描邊環
-  const topGoldRing = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.036, 12, 48), goldMat);
-  topGoldRing.rotation.x = Math.PI / 2;
-  topGoldRing.position.y = -0.01;
-  group.add(topGoldRing);
-
-  const outerGoldRing = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.025, 10, 52), goldMat);
-  outerGoldRing.rotation.x = Math.PI / 2;
-  outerGoldRing.position.y = -0.14;
-  group.add(outerGoldRing);
-
-  // 發光靈池水面
-  const corePool = new THREE.Mesh(new THREE.CircleGeometry(0.94, 40), coreMat);
-  corePool.rotation.x = -Math.PI / 2;
-  corePool.position.y = 0.002;
-  group.add(corePool);
-
-  // 柔和陰影接收面
-  const shadowMat = new THREE.ShadowMaterial({ opacity: 0.24 });
-  const shadowPlane = new THREE.Mesh(new THREE.CircleGeometry(0.92, 32), shadowMat);
-  shadowPlane.rotation.x = -Math.PI / 2;
-  shadowPlane.position.y = 0.005;
-  shadowPlane.receiveShadow = true;
-  group.add(shadowPlane);
-
-  // 12 片立體青玉金邊蓮瓣環繞底座
-  const petalShape = new THREE.Shape();
-  petalShape.moveTo(0, 0);
-  petalShape.quadraticCurveTo(0.22, 0.14, 0.18, 0.34);
-  petalShape.quadraticCurveTo(0, 0.44, 0, 0.46);
-  petalShape.quadraticCurveTo(0, 0.44, -0.18, 0.34);
-  petalShape.quadraticCurveTo(-0.22, 0.14, 0, 0);
-
-  const petalGeo = new THREE.ExtrudeGeometry(petalShape, {
-    depth: 0.04,
-    bevelEnabled: true,
-    bevelThickness: 0.018,
-    bevelSize: 0.015,
-    bevelSegments: 3
-  });
-  petalGeo.center();
-
-  const petalsGroup = new THREE.Group();
-  const petalCount = 12;
-  for (let i = 0; i < petalCount; i++) {
-    const angle = (i / petalCount) * Math.PI * 2;
-    const holder = new THREE.Group();
-    holder.rotation.y = angle;
-    const pMesh = new THREE.Mesh(petalGeo, petalMat);
-    pMesh.position.set(0, -0.02, 1.04);
-    pMesh.rotation.x = 0.56;
-    holder.add(pMesh);
-
-    // 蓮瓣金色外框高光點
-    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), goldMat);
-    bead.position.set(0, 0.08, 1.15);
-    holder.add(bead);
-    petalsGroup.add(holder);
-  }
-  group.add(petalsGroup);
-
-  // 懸浮旋轉仙氣光環
-  const haloRing = new THREE.Mesh(
-    new THREE.TorusGeometry(1.32, 0.016, 8, 64),
-    new THREE.MeshBasicMaterial({ color: themeCfg.lotusGold, transparent: true, opacity: 0.58 })
-  );
-  haloRing.rotation.x = Math.PI / 2;
-  haloRing.position.y = 0.06;
-  group.add(haloRing);
-
-  // 上升金色靈點粒子
-  const pCount = 26;
-  const pPos = new Float32Array(pCount * 3);
-  for (let i = 0; i < pCount; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = 0.55 + Math.random() * 0.78;
-    pPos[i * 3] = Math.cos(a) * r;
-    pPos[i * 3 + 1] = Math.random() * 1.65;
-    pPos[i * 3 + 2] = Math.sin(a) * r;
-  }
-  const dustGeo = new THREE.BufferGeometry();
-  dustGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
-  const dustMat = new THREE.PointsMaterial({
-    color: 0xffe28a,
-    size: 0.055,
-    transparent: true,
-    opacity: 0.85
-  });
-  const dustPoints = new THREE.Points(dustGeo, dustMat);
-  group.add(dustPoints);
-
-  group.userData = { baseMat, goldMat, petalMat, coreMat, haloRing, dustPoints };
-  return group;
-}
-
-/**
- * 掛載於頭骨／脊椎骨之可換裝立體飾物（學士帽、星耀皇冠、櫻花披風）
- */
-function buildAccessoryNode(type, palette) {
-  const g = new THREE.Group();
-  g.name = `Accessory_${type}`;
-
-  if (type === "scholar_hat") {
-    const capMat = new THREE.MeshToonMaterial({ color: 0x1e2554 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.5 });
-    const capBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.14, 24), capMat);
-    capBase.position.y = 0.04;
-    const board = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.045, 0.76), capMat);
-    board.position.y = 0.14;
-    board.rotation.y = Math.PI / 4;
-    const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.025, 0.24, 10), goldMat);
-    tassel.position.set(0.32, 0.02, 0.14);
-    tassel.rotation.z = -0.25;
-    g.add(capBase, board, tassel);
-  } else if (type === "star_crown") {
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xfacc15,
-      roughness: 0.22,
-      metalness: 0.65,
-      emissive: 0x5c4200,
-      emissiveIntensity: 0.28
+function disposeGroup(group) {
+  if (!group) return;
+  while (group.children.length > 0) {
+    const child = group.children[0];
+    group.remove(child);
+    child.traverse(obj => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+        else obj.material.dispose();
+      }
     });
-    const gemMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 12, 28), goldMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.05;
-    g.add(ring);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.19, 6), goldMat);
-      spike.position.set(Math.sin(a) * 0.23, 0.14, Math.cos(a) * 0.23);
-      g.add(spike);
-    }
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.06, 0), gemMat);
-    gem.position.set(0, 0.16, 0.24);
-    g.add(gem);
-  } else if (type === "sakura_cape") {
-    const capeMat = new THREE.MeshToonMaterial({
-      color: palette.OutfitPrimary,
-      side: THREE.DoubleSide
-    });
-    const capeGeo = new THREE.CylinderGeometry(0.22, 0.46, 0.56, 20, 1, true, Math.PI * 0.72, Math.PI * 0.56);
-    const cape = new THREE.Mesh(capeGeo, capeMat);
-    cape.position.set(0, -0.26, -0.02);
-    cape.rotation.x = 0.22;
-    g.add(cape);
   }
-  return g;
 }
 
 export class Avatar3DStage {
   constructor(mountEl, options = {}) {
     this.mountEl = mountEl;
-    this.fallbackEl = options.fallbackEl || null;
     this.compact = Boolean(options.compact);
     this.fixedGender = options.fixedGender || null;
+    this.fallbackEl = options.fallbackEl || null;
+    this.onFallback = options.onFallback || null;
 
-    this.webglReady = false;
+    this.isWebGL = false;
     this.disposed = false;
-    this.manifest = null;
-    this.manifestPromise = null;
+    this.rafId = 0;
 
     this.state = {
-      gender: options.fixedGender || "boy",
-      outfitId: "outfit_uniform",
+      gender: this.fixedGender || "boy",
+      outfitId: "outfit_summer_uniform",
       weaponId: "wp_basic",
       petId: null,
       petStage: 1,
-      theme: "celestial"
+      theme: "celestial",
+      frontTextureUrl: "",
+      backTextureUrl: "",
+      texturesLoaded: false,
+      usingCustomGlb: false
     };
 
-    this.customModelOverrides = {
-      boy: null,
-      girl: null
-    };
+    // 旋轉與慶祝動畫參數
+    this.targetRotY = this.compact ? 0.08 : 0.14;
+    this.currentRotY = this.targetRotY;
+    this.celebrateTimer = 0;
+    this.celebrateDuration = 0.82;
+    this.celebrateKind = "correct";
+    this.clock = new THREE.Clock();
 
-    this.loader = new GLTFLoader();
-    this.loader.register(parser => new VRMLoaderPlugin(parser));
-    this.toonGradient = createToonGradientTexture();
-    this.outlineMat = createOutlineMaterial(0x3d241c);
+    // 貼圖快取與自訂 GLB 預覽快取
+    this.textureLoader = new THREE.TextureLoader();
+    this.textureCache = new Map();
+    this.customModels = { boy: null, girl: null };
+    this.loadEpoch = 0;
 
-    // 場景與羣組節點
+    // 場景元件參考
     this.scene = null;
     this.camera = null;
     this.renderer = null;
-    this.turnTable = null;
-    this.heroHolder = null;
-    this.petHolder = null;
-    this.pedestal = null;
+    this.rootTurntable = null;
+    this.figureGroup = null;
+    this.customModelSlot = null;
+    this.frontMat = null;
+    this.backMat = null;
+    this.coreMats = [];
+    this.weaponFloatGroup = null;
+    this.rightHandSlot = null;
+    this.petSlot = null;
+    this.particleGroup = null;
+    this.particles = [];
+    this.lights = {};
+    this.stageParts = {};
+    this.resizeObserver = null;
+    this._onWindowResize = () => this.resize();
 
-    // 載入中之實例參照
-    this.currentHero = null;
-    this.currentHeroVrm = null;
-    this.heroMixer = null;
-    this.heroActions = {};
-    this.currentHeroGender = null;
-    this.currentHeroSourceKey = null;
-    this.currentWeaponNode = null;
-    this.currentAccessoryNode = null;
-
-    this.currentPet = null;
-    this.currentPetId = null;
-    this.petMixer = null;
-    this.petHalo = null;
-
-    // 動畫與觸控旋轉狀態
-    this.clock = new THREE.Clock();
-    this.rafId = null;
-    this.targetRotY = 0.12;
-    this.currentRotY = 0.12;
-    this.dragging = false;
-    this.dragStartX = 0;
-    this.dragStartY = 0;
-    this.dragLockedAxis = null;
-    this.lastPointerX = 0;
-    this.cheerTimer = 0;
-    this.loadEpoch = 0;
-
-    this._initWebGL();
+    this._init();
   }
 
-  _initWebGL() {
-    if (!this.mountEl) return;
+  _canUseWebGL() {
     try {
+      const testCanvas = document.createElement("canvas");
+      const gl = testCanvas.getContext("webgl2") || testCanvas.getContext("webgl");
+      return Boolean(gl);
+    } catch {
+      return false;
+    }
+  }
+
+  _syncFallbackImage() {
+    if (!this.fallbackEl) return;
+    const img = this.fallbackEl.querySelector("img");
+    if (img) {
+      const urls = resolveAvatarUrls(this.state.gender, this.state.outfitId);
+      img.src = urls.front;
+    }
+  }
+
+  _activateFallback(reason) {
+    this.isWebGL = false;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    if (this.mountEl) this.mountEl.style.display = "none";
+    this._syncFallbackImage();
+    if (this.fallbackEl) this.fallbackEl.style.display = "flex";
+    if (typeof this.onFallback === "function") this.onFallback(reason);
+  }
+
+  _init() {
+    if (!this.mountEl || !this._canUseWebGL()) {
+      this._activateFallback("webgl_unavailable");
+      return;
+    }
+
+    try {
+      const width = Math.max(180, this.mountEl.clientWidth || (this.compact ? 220 : 320));
+      const height = Math.max(180, this.mountEl.clientHeight || (this.compact ? 220 : 320));
+
       this.scene = new THREE.Scene();
 
-      const w = this.mountEl.clientWidth || (this.compact ? 240 : 420);
-      const h = this.mountEl.clientHeight || (this.compact ? 260 : 460);
-
-      this.camera = new THREE.PerspectiveCamera(32, w / Math.max(h, 1), 0.1, 40);
-      this.camera.position.set(0, 1.38, this.compact ? 4.35 : 4.65);
-      this.camera.lookAt(0, 0.92, 0);
+      const camZ = this.compact ? 3.85 : 4.45;
+      const camY = this.compact ? 1.15 : 1.32;
+      this.camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 30);
+      this.camera.position.set(0, camY, camZ);
+      this.camera.lookAt(0, 0.96, 0);
 
       this.renderer = new THREE.WebGLRenderer({
         antialias: true,
         alpha: true,
-        powerPreference: "high-performance",
+        powerPreference: "low-power",
         preserveDrawingBuffer: true
       });
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      this.renderer.setSize(w, h);
+      this.renderer.setSize(width, height, false);
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-      this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.08;
+      this.renderer.toneMapping = THREE.NoToneMapping;
 
-      this.renderer.domElement.className = "avatar3d-canvas";
-      this.renderer.domElement.style.touchAction = "pan-y";
+      const canvas = this.renderer.domElement;
+      canvas.className = "avatar3d-canvas";
+      canvas.setAttribute("aria-label", "3D 雙面立體保良局校服勇者，可左右滑動 360 度旋轉");
       this.mountEl.innerHTML = "";
-      this.mountEl.appendChild(this.renderer.domElement);
+      this.mountEl.appendChild(canvas);
 
-      // 三點打光：暖金主光 + 柔天藍補光 + 金色輪廓光 (Rim Light)
-      const themeCfg = THEME_LIGHTS[this.state.theme] || THEME_LIGHTS.celestial;
-      this.hemiLight = new THREE.HemisphereLight(themeCfg.hemiSky, themeCfg.hemiGround, 1.05);
-      this.scene.add(this.hemiLight);
+      canvas.addEventListener("webglcontextlost", ev => {
+        ev.preventDefault();
+        this._activateFallback("webgl_context_lost");
+      });
 
-      this.keyLight = new THREE.DirectionalLight(themeCfg.key, 1.45);
-      this.keyLight.position.set(2.4, 4.2, 3.4);
-      this.keyLight.castShadow = true;
-      this.keyLight.shadow.mapSize.set(1024, 1024);
-      this.keyLight.shadow.camera.near = 0.5;
-      this.keyLight.shadow.camera.far = 14;
-      this.keyLight.shadow.bias = -0.0005;
-      this.scene.add(this.keyLight);
-
-      this.rimLight = new THREE.DirectionalLight(themeCfg.rim, 1.15);
-      this.rimLight.position.set(-2.6, 2.8, -2.8);
-      this.scene.add(this.rimLight);
-
-      // 主舞台轉盤
-      this.turnTable = new THREE.Group();
-      this.turnTable.position.y = -0.02;
-      this.scene.add(this.turnTable);
-
-      this.pedestal = buildLotusPedestal(themeCfg);
-      this.turnTable.add(this.pedestal);
-
-      this.heroHolder = new THREE.Group();
-      this.heroHolder.name = "HeroHolder";
-      this.turnTable.add(this.heroHolder);
-
-      this.petHolder = new THREE.Group();
-      this.petHolder.name = "PetHolder";
-      this.turnTable.add(this.petHolder);
-
-      this._bindInteractions();
+      this._setupLights();
+      this._buildStage();
+      this._buildStandeeFigure();
+      this._bindPointerRotation(canvas);
       this._bindResize();
 
-      this.webglReady = true;
+      this.isWebGL = true;
       if (this.fallbackEl) this.fallbackEl.style.display = "none";
+      this.mountEl.style.display = "block";
 
-      // 啟動渲染循環與載入預設模型
-      this._animate();
       this.syncFromState(this.state);
+      this._animate();
     } catch (err) {
-      console.warn("[Avatar3D] WebGL 啟動失敗，啟用 2D 降級顯示：", err);
-      this.webglReady = false;
-      if (this.fallbackEl) this.fallbackEl.style.display = "flex";
+      this._activateFallback(String(err));
     }
   }
 
-  async _loadManifest() {
-    if (this.manifest) return this.manifest;
-    if (!this.manifestPromise) {
-      this.manifestPromise = fetch("assets/models/manifest.json")
-        .then(r => (r.ok ? r.json() : null))
-        .catch(() => null)
-        .then(data => {
-          this.manifest = data || {
-            heroes: {
-              boy: { preferredUrl: "assets/models/hero-boy.glb", scale: 1.0, yOffset: 0 },
-              girl: { preferredUrl: "assets/models/hero-girl.glb", scale: 1.0, yOffset: 0 }
-            },
-            pets: {
-              pet_dragon: { url: "assets/models/pet-dragon.glb", scale: 0.9, offset: [0.95, 0.35, -0.15] },
-              pet_fox: { url: "assets/models/pet-fox.glb", scale: 0.9, offset: [0.95, 0.32, -0.15] }
-            },
-            weapons: {
-              wp_basic: "assets/models/weapons/wp_basic.glb",
-              wp_jade_brush: "assets/models/weapons/wp_jade_brush.glb",
-              wp_star_pen: "assets/models/weapons/wp_star_pen.glb",
-              wp_dragon_ruler: "assets/models/weapons/wp_dragon_ruler.glb"
-            }
-          };
-          return this.manifest;
-        });
-    }
-    return this.manifestPromise;
+  _setupLights() {
+    const hemi = new THREE.HemisphereLight(0xf0fdfa, 0xfde68a, 1.35);
+    hemi.position.set(0, 6, 0);
+    this.scene.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xffffff, 1.25);
+    key.position.set(2.6, 4.4, 3.6);
+    this.scene.add(key);
+
+    const fill = new THREE.DirectionalLight(0xe0f2fe, 0.6);
+    fill.position.set(-3.0, 2.2, 2.2);
+    this.scene.add(fill);
+
+    const rim = new THREE.DirectionalLight(0x38bdf8, 0.72);
+    rim.position.set(0, 2.6, -3.4);
+    this.scene.add(rim);
+
+    this.lights = { hemi, key, fill, rim };
   }
 
-  /**
-   * 將一般 GLB 材質升級為三階賽璐珞 MeshToonMaterial 並加上外描邊
-   */
-  _applyToonAndOutline(root, isVrm = false, outlineScale = 1.028) {
-    const meshes = [];
-    root.traverse(obj => {
-      if (obj.isMesh && !obj.userData.isOutline) {
-        meshes.push(obj);
-      }
-    });
+  _buildStage() {
+    this.rootTurntable = new THREE.Group();
+    this.scene.add(this.rootTurntable);
 
-    for (const mesh of meshes) {
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+    // 仙山青玉蓮花底座（頂面精確對齊 y = 0）
+    const baseMat = makeMat(0xecfeff, { roughness: 0.52 });
+    const baseMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.22, 0.12, 44), baseMat);
+    baseMesh.position.y = -0.06;
+    this.rootTurntable.add(baseMesh);
 
-      if (!isVrm) {
-        const convertMat = m => {
-          if (!m || m.isMeshToonMaterial) return m;
-          const toon = new THREE.MeshToonMaterial({
-            name: m.name,
-            color: m.color ? m.color.clone() : new THREE.Color(0xffffff),
-            map: m.map || null,
-            emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0x000000),
-            emissiveIntensity: m.emissiveIntensity ?? 1,
-            gradientMap: this.toonGradient,
-            side: m.side,
-            transparent: Boolean(m.transparent),
-            opacity: m.opacity ?? 1
-          });
-          toon.userData.slotName = m.name || "";
-          return toon;
-        };
+    const ringMat = makeMat(0xf59e0b, { roughness: 0.28, metalness: 0.5, emissive: 0xf59e0b, emissiveIntensity: 0.2 });
+    const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.028, 12, 48), ringMat);
+    ringMesh.rotation.x = Math.PI / 2;
+    ringMesh.position.y = 0.008;
+    this.rootTurntable.add(ringMesh);
 
-        if (Array.isArray(mesh.material)) {
-          mesh.material = mesh.material.map(convertMat);
-        } else {
-          mesh.material = convertMat(mesh.material);
-        }
-
-        // Inverted-Hull 卡通外描邊（臉部貼圖保持微細描邊不遮五官）
-        const matName = mesh.material?.name || "";
-        if (mesh.geometry && matName !== "FaceSkin" && matName !== "PetFace") {
-          const outlineMesh = new THREE.Mesh(mesh.geometry, this.outlineMat);
-          outlineMesh.name = `${mesh.name}_Outline`;
-          outlineMesh.userData.isOutline = true;
-          outlineMesh.scale.setScalar(outlineScale);
-          mesh.add(outlineMesh);
-        }
-      }
+    // 蓮花花瓣裝飾環（8 片立體玉瓣圍繞底座外緣）
+    const petalMat = makeMat(0xfde68a, { roughness: 0.35, metalness: 0.35, emissive: 0xf59e0b, emissiveIntensity: 0.12 });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const petal = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.24, 5), petalMat);
+      petal.rotation.z = Math.PI / 2;
+      petal.rotation.y = -a;
+      petal.position.set(Math.cos(a) * 1.18, -0.02, Math.sin(a) * 1.18);
+      this.rootTurntable.add(petal);
     }
+
+    // 透明壓克力立牌底座插槽（托住雙腳）
+    const acrylicMat = makeMat(0xdffaf6, { roughness: 0.18, metalness: 0.08, transparent: true, opacity: 0.65 });
+    const slotPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.50, 0.045, 28), acrylicMat);
+    slotPedestal.position.set(0, 0.022, 0);
+    this.rootTurntable.add(slotPedestal);
+
+    const innerRingMat = makeMat(0x38bdf8, { transparent: true, opacity: 0.38, emissive: 0x38bdf8, emissiveIntensity: 0.4 });
+    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.014, 8, 44), innerRingMat);
+    innerRing.rotation.x = Math.PI / 2;
+    innerRing.position.y = 0.01;
+    this.rootTurntable.add(innerRing);
+
+    this.stageParts = { baseMat, ringMat, acrylicMat, innerRingMat };
+
+    // 慶祝星光粒子羣組
+    this.particleGroup = new THREE.Group();
+    this.rootTurntable.add(this.particleGroup);
   }
 
-  async _loadHeroModel(gender, forceReload = false) {
-    const manifest = await this._loadManifest();
-    const gKey = gender === "girl" ? "girl" : "boy";
-    const override = this.customModelOverrides[gKey];
-    const cfg = manifest.heroes?.[gKey] || { preferredUrl: `assets/models/hero-${gKey}.glb`, scale: 1.0 };
-    const url = override?.url || cfg.preferredUrl;
-    const sourceKey = `${gKey}::${url}`;
+  _buildStandeeFigure() {
+    this.figureGroup = new THREE.Group();
+    this.figureGroup.position.set(0, 0.04, 0);
+    this.rootTurntable.add(this.figureGroup);
 
-    if (!forceReload && this.currentHero && this.currentHeroSourceKey === sourceKey) {
-      return;
-    }
+    // 教師後台自訂 .glb 預覽專用掛點（平時隱藏）
+    this.customModelSlot = new THREE.Group();
+    this.customModelSlot.visible = false;
+    this.rootTurntable.add(this.customModelSlot);
 
-    const epoch = ++this.loadEpoch;
+    const figSize = 1.94;
+    const planeGeo = new THREE.PlaneGeometry(figSize, figSize);
+    const halfDepth = 0.032;
 
-    try {
-      const gltf = await this.loader.loadAsync(url);
-      if (this.disposed || epoch !== this.loadEpoch) return;
-
-      // 清理舊角色
-      if (this.heroMixer) {
-        this.heroMixer.stopAllAction();
-        this.heroMixer = null;
-      }
-      if (this.currentHero) {
-        this.heroHolder.remove(this.currentHero);
-        disposeObject3D(this.currentHero);
-        this.currentHero = null;
-      }
-      this.currentHeroVrm = null;
-      this.currentWeaponNode = null;
-      this.currentAccessoryNode = null;
-
-      const vrm = gltf.userData?.vrm || null;
-      const root = vrm ? vrm.scene : gltf.scene;
-
-      if (vrm) {
-        VRMUtils.removeUnnecessaryVertices(root);
-        VRMUtils.removeUnnecessaryJoints(root);
-        // VRM 0.x 預設面向 -Z，轉回面向鏡頭 +Z
-        if (vrm.meta?.metaVersion === "0") {
-          VRMUtils.rotateVRM0(vrm);
-        }
-        this.currentHeroVrm = vrm;
-      }
-
-      // 自動歸一化高度至約 1.78 單位，腳底貼齊蓮花底座 y = 0
-      const box = new THREE.Box3().setFromObject(root);
-      const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
-      box.getSize(size);
-      box.getCenter(center);
-
-      const targetHeight = 1.78 * (cfg.scale || 1.0);
-      const normScale = size.y > 0.01 ? targetHeight / size.y : 1.0;
-      root.scale.setScalar(normScale);
-
-      const scaledBox = new THREE.Box3().setFromObject(root);
-      root.position.set(
-        -center.x * normScale,
-        -scaledBox.min.y + (cfg.yOffset || 0.01),
-        -center.z * normScale
-      );
-
-      this._applyToonAndOutline(root, Boolean(vrm), 1.016);
-
-      const wrapper = new THREE.Group();
-      wrapper.name = `Hero_${gKey}`;
-      wrapper.add(root);
-      this.heroHolder.add(wrapper);
-
-      this.currentHero = wrapper;
-      this.currentHeroGender = gKey;
-      this.currentHeroSourceKey = sourceKey;
-
-      // 綁定真實骨骼動畫（Idle / Cheer）
-      this.heroActions = {};
-      if (Array.isArray(gltf.animations) && gltf.animations.length > 0) {
-        this.heroMixer = new THREE.AnimationMixer(root);
-        for (const clip of gltf.animations) {
-          const act = this.heroMixer.clipAction(clip);
-          this.heroActions[clip.name.toLowerCase()] = act;
-        }
-        const idle = this.heroActions.idle || this.heroMixer.clipAction(gltf.animations[0]);
-        idle.play();
-      }
-
-      // 套用目前服飾與右手神兵
-      this._applyOutfitToCurrentHero();
-      await this._applyWeaponToCurrentHero();
-    } catch (err) {
-      console.error("[Avatar3D] 載入角色模型失敗：", url, err);
-    }
-  }
-
-  _findHeroBone(boneKey) {
-    if (!this.currentHero) return null;
-    if (this.currentHeroVrm?.humanoid) {
-      const vrmMap = {
-        RightHand: "rightHand",
-        HatAttach: "head",
-        CapeAttach: "upperChest",
-        Hips: "hips"
-      };
-      const vrmBone = this.currentHeroVrm.humanoid.getNormalizedBoneNode(vrmMap[boneKey] || "hips");
-      if (vrmBone) return vrmBone;
-    }
-    let found = null;
-    this.currentHero.traverse(obj => {
-      if (!found && obj.name === boneKey) found = obj;
-    });
-    return found;
-  }
-
-  _applyOutfitToCurrentHero() {
-    if (!this.currentHero) return;
-    const gKey = this.currentHeroGender === "girl" ? "girl" : "boy";
-    const genderPalettes = OUTFIT_PALETTES[gKey] || OUTFIT_PALETTES.boy;
-    const palette = genderPalettes[this.state.outfitId] || genderPalettes.outfit_uniform;
-
-    // 僅針對命名材質槽位換色（不覆蓋外掛 VRM 原有貼圖）
-    if (!this.currentHeroVrm) {
-      this.currentHero.traverse(obj => {
-        if (!obj.isMesh || obj.userData.isOutline) return;
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of mats) {
-          const slot = m?.userData?.slotName || m?.name || "";
-          if (palette[slot] !== undefined && m.color) {
-            m.color.setHex(palette[slot]);
-          }
-        }
+    // 5 層柔光立體厚邊核心層（側轉 90° 呈現壓克力立牌實體厚度）
+    const coreOffsets = [-0.022, -0.011, 0, 0.011, 0.022];
+    this.coreMats = [];
+    for (const zOff of coreOffsets) {
+      const cMat = new THREE.MeshBasicMaterial({
+        color: 0xe6faf8,
+        transparent: true,
+        alphaTest: 0.35,
+        side: THREE.DoubleSide
       });
+      this.coreMats.push(cMat);
+      const coreMesh = new THREE.Mesh(planeGeo, cMat);
+      coreMesh.position.set(0, figSize / 2 - 0.03, zOff);
+      this.figureGroup.add(coreMesh);
     }
 
-    // 清除舊飾物並掛載新頭飾／披風
-    if (this.currentAccessoryNode) {
-      this.currentAccessoryNode.parent?.remove(this.currentAccessoryNode);
-      disposeObject3D(this.currentAccessoryNode);
-      this.currentAccessoryNode = null;
-    }
-    if (palette.accessory && palette.accessory !== "none" && palette.accessory !== "jade_sash") {
-      const targetBoneName = palette.accessory === "sakura_cape" ? "CapeAttach" : "HatAttach";
-      const anchor = this._findHeroBone(targetBoneName);
-      if (anchor) {
-        const acc = buildAccessoryNode(palette.accessory, palette);
-        anchor.add(acc);
-        this.currentAccessoryNode = acc;
-      }
-    }
+    // 正面真實保良局校服（+Z）
+    this.frontMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      alphaTest: 0.2,
+      side: THREE.FrontSide
+    });
+    const frontMesh = new THREE.Mesh(planeGeo, this.frontMat);
+    frontMesh.position.set(0, figSize / 2 - 0.03, halfDepth);
+    this.figureGroup.add(frontMesh);
+
+    // 背面真實保良局校服（-Z，旋轉 180° 與正面完美對齊）
+    this.backMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      alphaTest: 0.2,
+      side: THREE.FrontSide
+    });
+    const backMesh = new THREE.Mesh(planeGeo, this.backMat);
+    backMesh.rotation.y = Math.PI;
+    backMesh.position.set(0, figSize / 2 - 0.03, -halfDepth);
+    this.figureGroup.add(backMesh);
+
+    // 右側浮空 3D 文房神兵掛點（非 compact 模式顯示，零穿模）
+    this.weaponFloatGroup = new THREE.Group();
+    this.weaponFloatGroup.position.set(0.68, 0.88, 0.14);
+    this.weaponFloatGroup.visible = !this.compact;
+    this.rootTurntable.add(this.weaponFloatGroup);
+
+    const auraRingMat = makeMat(0xfbbf24, {
+      roughness: 0.25,
+      metalness: 0.55,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.38,
+      transparent: true,
+      opacity: 0.75
+    });
+    const weaponAura = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.014, 10, 28), auraRingMat);
+    weaponAura.rotation.x = Math.PI / 2;
+    weaponAura.position.y = -0.26;
+    this.weaponFloatGroup.add(weaponAura);
+
+    this.rightHandSlot = new THREE.Group();
+    this.rightHandSlot.rotation.set(0.14, 0, -0.26);
+    this.weaponFloatGroup.add(this.rightHandSlot);
+
+    // 左側腳邊 3D 進化神獸掛點
+    this.petSlot = new THREE.Group();
+    this.petSlot.position.set(-0.76, 0, 0.22);
+    this.petSlot.visible = !this.compact;
+    this.rootTurntable.add(this.petSlot);
   }
 
-  async _applyWeaponToCurrentHero() {
-    if (!this.currentHero) return;
-    const manifest = await this._loadManifest();
-    const weaponId = this.state.weaponId || "wp_basic";
-    const url = manifest.weapons?.[weaponId] || manifest.weapons?.wp_basic;
-    if (!url) return;
-
-    const handBone = this._findHeroBone("RightHand");
-    if (!handBone) return;
-
-    if (this.currentWeaponNode) {
-      this.currentWeaponNode.parent?.remove(this.currentWeaponNode);
-      disposeObject3D(this.currentWeaponNode);
-      this.currentWeaponNode = null;
+  _loadTexture(url) {
+    if (this.textureCache.has(url)) {
+      return Promise.resolve(this.textureCache.get(url));
     }
+    return new Promise((resolve, reject) => {
+      this.textureLoader.load(
+        url,
+        tex => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          if (this.renderer) {
+            tex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+          }
+          tex.needsUpdate = true;
+          this.textureCache.set(url, tex);
+          resolve(tex);
+        },
+        undefined,
+        reject
+      );
+    });
+  }
+
+  async _applyUniformTextures(gender, outfitId) {
+    const urls = resolveAvatarUrls(gender, outfitId);
+    this.state.frontTextureUrl = urls.front;
+    this.state.backTextureUrl = urls.back;
+    this._syncFallbackImage();
+
+    if (!this.isWebGL) return;
+
+    const myEpoch = ++this.loadEpoch;
+    this.state.texturesLoaded = false;
 
     try {
-      const gltf = await this.loader.loadAsync(url);
-      if (this.disposed || !this.currentHero) return;
-      const wpRoot = gltf.scene;
-      this._applyToonAndOutline(wpRoot, false, 1.04);
-      wpRoot.name = `Weapon_${weaponId}`;
-      handBone.add(wpRoot);
-      this.currentWeaponNode = wpRoot;
+      const [frontTex, backTex] = await Promise.all([
+        this._loadTexture(urls.front),
+        this._loadTexture(urls.back)
+      ]);
+      if (myEpoch !== this.loadEpoch || this.disposed) return;
+
+      this.frontMat.map = frontTex;
+      this.frontMat.needsUpdate = true;
+
+      this.backMat.map = backTex;
+      this.backMat.needsUpdate = true;
+
+      for (const cMat of this.coreMats) {
+        cMat.map = frontTex;
+        cMat.needsUpdate = true;
+      }
+
+      this.state.texturesLoaded = true;
+      if (this.renderer && this.scene && this.camera) {
+        this.renderer.render(this.scene, this.camera);
+      }
     } catch (err) {
-      console.warn("[Avatar3D] 載入神兵模型失敗：", url, err);
+      console.error("載入校服角色貼圖失敗：", err);
     }
   }
 
-  async _syncPetModel() {
-    const petId = this.state.petId;
-    const stage = Math.max(1, Math.min(3, Number(this.state.petStage) || 1));
+  /* ==========================================================================
+     右側浮空 3D 文房神兵
+     ========================================================================== */
+  _rebuildWeapon(weaponId) {
+    disposeGroup(this.rightHandSlot);
+    if (this.compact) return;
+    const id = weaponId || "wp_basic";
 
-    if (!petId) {
-      if (this.petMixer) {
-        this.petMixer.stopAllAction();
-        this.petMixer = null;
+    if (id === "wp_jade_brush") {
+      const jadeMat = makeMat(0x10b981, { roughness: 0.25, metalness: 0.18, emissive: 0x047857, emissiveIntensity: 0.28 });
+      const goldMat = makeMat(0xfbbf24, { roughness: 0.28, metalness: 0.6 });
+      const tipMat = makeMat(0xecfeff, { emissive: 0x38bdf8, emissiveIntensity: 0.42 });
+
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.03, 0.76, 14), jadeMat);
+      shaft.position.y = 0.08;
+      this.rightHandSlot.add(shaft);
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.016, 10, 20), goldMat);
+      ring.position.y = 0.42;
+      this.rightHandSlot.add(ring);
+
+      const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.038, 0.08, 14), goldMat);
+      ferrule.position.y = 0.48;
+      this.rightHandSlot.add(ferrule);
+
+      const bristles = new THREE.Mesh(new THREE.ConeGeometry(0.054, 0.24, 14), tipMat);
+      bristles.position.y = 0.64;
+      this.rightHandSlot.add(bristles);
+    } else if (id === "wp_star_pen") {
+      const bodyMat = makeMat(0x1d4ed8, { roughness: 0.24, metalness: 0.45 });
+      const goldMat = makeMat(0xf59e0b, { roughness: 0.22, metalness: 0.72, emissive: 0xd97706, emissiveIntensity: 0.25 });
+
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.038, 0.66, 16), bodyMat);
+      barrel.position.y = 0.08;
+      this.rightHandSlot.add(barrel);
+
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.06, 16), goldMat);
+      band.position.y = 0.36;
+      this.rightHandSlot.add(band);
+
+      const nib = new THREE.Mesh(new THREE.ConeGeometry(0.046, 0.24, 6), goldMat);
+      nib.position.y = 0.52;
+      this.rightHandSlot.add(nib);
+
+      const starFinial = new THREE.Mesh(new THREE.OctahedronGeometry(0.078, 0), goldMat);
+      starFinial.position.y = -0.30;
+      this.rightHandSlot.add(starFinial);
+    } else if (id === "wp_dragon_ruler") {
+      const woodMat = makeMat(0x92400e, { roughness: 0.42, metalness: 0.15 });
+      const goldMat = makeMat(0xfbbf24, { roughness: 0.24, metalness: 0.65, emissive: 0xf59e0b, emissiveIntensity: 0.25 });
+      const gemMat = makeMat(0xef4444, { emissive: 0xdc2626, emissiveIntensity: 0.48 });
+
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.92, 0.034), woodMat);
+      blade.position.y = 0.16;
+      this.rightHandSlot.add(blade);
+
+      for (let i = 0; i < 6; i++) {
+        const tick = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.04), goldMat);
+        tick.position.set(0.026, -0.16 + i * 0.135, 0);
+        this.rightHandSlot.add(tick);
       }
-      if (this.currentPet) {
-        this.petHolder.remove(this.currentPet);
-        disposeObject3D(this.currentPet);
-        this.currentPet = null;
-      }
-      this.currentPetId = null;
-      this.petHalo = null;
-      return;
+
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.055, 0.06), goldMat);
+      guard.position.y = -0.28;
+      this.rightHandSlot.add(guard);
+
+      const dragonOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.074, 0), gemMat);
+      dragonOrb.position.y = 0.66;
+      this.rightHandSlot.add(dragonOrb);
+    } else {
+      const woodMat = makeMat(0xb45309, { roughness: 0.62 });
+      const brassMat = makeMat(0xd97706, { roughness: 0.35, metalness: 0.45 });
+      const tipMat = makeMat(0x1e293b, { roughness: 0.7 });
+
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.028, 0.64, 12), woodMat);
+      shaft.position.y = 0.06;
+      this.rightHandSlot.add(shaft);
+
+      const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.07, 12), brassMat);
+      ferrule.position.y = 0.40;
+      this.rightHandSlot.add(ferrule);
+
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.16, 12), tipMat);
+      tip.position.y = 0.51;
+      this.rightHandSlot.add(tip);
     }
+  }
 
-    const manifest = await this._loadManifest();
-    const cfg = manifest.pets?.[petId];
-    if (!cfg) return;
+  /* ==========================================================================
+     左側腳邊 3D 進化神獸（書靈小龍／星墨小狐 Lv.1–Lv.5）
+     ========================================================================== */
+  _rebuildPet(petId, petStage = 1) {
+    disposeGroup(this.petSlot);
+    if (this.compact || !petId) return;
 
-    if (this.currentPetId !== petId) {
-      if (this.petMixer) {
-        this.petMixer.stopAllAction();
-        this.petMixer = null;
-      }
-      if (this.currentPet) {
-        this.petHolder.remove(this.currentPet);
-        disposeObject3D(this.currentPet);
-        this.currentPet = null;
-      }
+    const stage = Math.max(1, Number(petStage) || 1);
+    const shadowColor = stage >= 3 ? 0xfbbf24 : stage === 2 ? 0x38bdf8 : 0x94a3b8;
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.27, 22),
+      makeMat(shadowColor, {
+        transparent: true,
+        opacity: stage >= 2 ? 0.38 : 0.22,
+        emissive: shadowColor,
+        emissiveIntensity: stage >= 2 ? 0.35 : 0
+      })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.012;
+    this.petSlot.add(shadow);
 
-      try {
-        const gltf = await this.loader.loadAsync(cfg.url);
-        if (this.disposed || this.state.petId !== petId) return;
+    const petBodyGroup = new THREE.Group();
+    petBodyGroup.name = "petAnimatedBody";
+    this.petSlot.add(petBodyGroup);
 
-        const petRoot = gltf.scene;
-        this._applyToonAndOutline(petRoot, false, 1.032);
+    const eyeMat = makeMat(0x0f172a, { roughness: 0.15 });
+    const shineMat = makeMat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.55 });
 
-        const petGroup = new THREE.Group();
-        petGroup.name = `Pet_${petId}`;
-        petGroup.add(petRoot);
+    if (petId === "pet_dragon") {
+      const bodyColor = stage >= 3 ? 0x10b981 : stage === 2 ? 0x14b8a6 : 0x22c55e;
+      const bodyMat = makeMat(bodyColor, { roughness: 0.42 });
+      const bellyMat = makeMat(0xfef3c7, { roughness: 0.6 });
+      const hornMat = makeMat(stage >= 3 ? 0xfde047 : 0xf59e0b, {
+        roughness: 0.25,
+        metalness: 0.55,
+        emissive: stage >= 2 ? 0xf59e0b : 0x000000,
+        emissiveIntensity: stage >= 3 ? 0.38 : 0.16
+      });
 
-        // 進化光環（Lv.3 / Lv.5 進化可見仙氣光環）
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.20, 20, 16), bodyMat);
+      body.scale.set(1, 1.08, 1.1);
+      body.position.set(0, 0.22, 0);
+      petBodyGroup.add(body);
+
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 14), bellyMat);
+      belly.position.set(0, 0.21, 0.10);
+      petBodyGroup.add(belly);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 20, 16), bodyMat);
+      head.position.set(0, 0.48, 0.05);
+      petBodyGroup.add(head);
+
+      [-1, 1].forEach(side => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), eyeMat);
+        eye.position.set(side * 0.085, 0.50, 0.21);
+        petBodyGroup.add(eye);
+
+        const shine = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), shineMat);
+        shine.position.set(side * 0.085 + 0.01, 0.515, 0.242);
+        petBodyGroup.add(shine);
+
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.035, stage >= 2 ? 0.16 : 0.11, 10), hornMat);
+        horn.position.set(side * 0.095, 0.67, 0.03);
+        horn.rotation.z = -side * 0.26;
+        petBodyGroup.add(horn);
+
+        const wing = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.22, 4), stage >= 3 ? hornMat : bodyMat);
+        wing.scale.set(0.35, 1, 1);
+        wing.position.set(side * 0.22, 0.30, -0.06);
+        wing.rotation.z = -side * 0.85;
+        petBodyGroup.add(wing);
+      });
+
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.26, 10), bodyMat);
+      tail.position.set(0, 0.18, -0.22);
+      tail.rotation.x = -1.1;
+      petBodyGroup.add(tail);
+
+      if (stage >= 3) {
         const halo = new THREE.Mesh(
-          new THREE.TorusGeometry(0.32, 0.018, 10, 32),
-          new THREE.MeshBasicMaterial({
-            color: petId === "pet_dragon" ? 0x5ef2d6 : 0xfacc15,
-            transparent: true,
-            opacity: 0.78
-          })
+          new THREE.TorusGeometry(0.18, 0.02, 10, 28),
+          makeMat(0xfde047, { emissive: 0xf59e0b, emissiveIntensity: 0.65, metalness: 0.5 })
         );
-        halo.position.set(0, 0.65, -0.18);
-        petGroup.add(halo);
-        this.petHalo = halo;
-
-        const [ox, oy, oz] = cfg.offset || [0.95, 0.35, -0.15];
-        petGroup.position.set(ox, oy, oz);
-        petGroup.rotation.y = -0.35;
-        this.petHolder.add(petGroup);
-        this.currentPet = petGroup;
-        this.currentPetId = petId;
-
-        if (Array.isArray(gltf.animations) && gltf.animations.length > 0) {
-          this.petMixer = new THREE.AnimationMixer(petRoot);
-          this.petMixer.clipAction(gltf.animations[0]).play();
-        }
-      } catch (err) {
-        console.warn("[Avatar3D] 載入神獸模型失敗：", cfg.url, err);
-        return;
+        halo.rotation.x = Math.PI / 2;
+        halo.position.set(0, 0.80, 0.04);
+        petBodyGroup.add(halo);
       }
-    }
+    } else if (petId === "pet_fox") {
+      const furMat = makeMat(0xf8fafc, { roughness: 0.55 });
+      const tipMat = makeMat(stage >= 3 ? 0x818cf8 : 0xa78bfa, {
+        roughness: 0.4,
+        emissive: stage >= 2 ? 0x6366f1 : 0x000000,
+        emissiveIntensity: stage >= 3 ? 0.38 : 0.16
+      });
+      const goldMat = makeMat(0xfbbf24, { roughness: 0.25, metalness: 0.55, emissive: 0xf59e0b, emissiveIntensity: 0.2 });
 
-    // 依進化階段調整體型與光環能量
-    if (this.currentPet) {
-      const baseScale = cfg.scale || 0.9;
-      const stageScale = baseScale * (stage === 3 ? 1.18 : stage === 2 ? 1.08 : 0.96);
-      this.currentPet.scale.setScalar(stageScale);
-      if (this.petHalo) {
-        this.petHalo.visible = stage >= 2;
-        this.petHalo.scale.setScalar(stage === 3 ? 1.25 : 0.95);
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.18, 20, 16), furMat);
+      body.scale.set(0.95, 1.05, 1.15);
+      body.position.set(0, 0.20, 0);
+      petBodyGroup.add(body);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.185, 20, 16), furMat);
+      head.position.set(0, 0.44, 0.06);
+      petBodyGroup.add(head);
+
+      const snout = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.11, 10), furMat);
+      snout.rotation.x = Math.PI / 2;
+      snout.position.set(0, 0.40, 0.24);
+      petBodyGroup.add(snout);
+
+      const collarGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), goldMat);
+      collarGem.position.set(0, 0.29, 0.19);
+      petBodyGroup.add(collarGem);
+
+      [-1, 1].forEach(side => {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.18, 10), tipMat);
+        ear.position.set(side * 0.115, 0.62, 0.04);
+        ear.rotation.z = -side * 0.24;
+        petBodyGroup.add(ear);
+
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), eyeMat);
+        eye.position.set(side * 0.082, 0.46, 0.22);
+        petBodyGroup.add(eye);
+
+        const shine = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), shineMat);
+        shine.position.set(side * 0.082 + 0.01, 0.472, 0.248);
+        petBodyGroup.add(shine);
+      });
+
+      const tailCount = stage >= 3 ? 5 : stage === 2 ? 3 : 1;
+      for (let i = 0; i < tailCount; i++) {
+        const spread = tailCount === 1 ? 0 : ((i / (tailCount - 1)) - 0.5) * 1.15;
+        const tail = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), i % 2 === 0 ? furMat : tipMat);
+        tail.scale.set(0.65, 1.55, 0.65);
+        tail.position.set(Math.sin(spread) * 0.18, 0.24 + Math.abs(spread) * 0.04, -0.22);
+        tail.rotation.z = -spread * 0.7;
+        tail.rotation.x = -0.45;
+        petBodyGroup.add(tail);
+      }
+
+      if (stage >= 3) {
+        const starCrown = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.062, 0),
+          makeMat(0xfde047, { emissive: 0xf59e0b, emissiveIntensity: 0.6 })
+        );
+        starCrown.position.set(0, 0.74, 0.06);
+        petBodyGroup.add(starCrown);
       }
     }
   }
 
-  /**
-   * 外部即時狀態同步（性別、服飾、武器、神獸、主題）
-   */
-  async syncFromState(nextState = {}) {
-    this.state = {
-      ...this.state,
-      ...nextState,
-      gender: this.fixedGender || nextState.gender || this.state.gender || "boy"
-    };
-
-    if (!this.webglReady) return;
-
-    this._applyThemeLights(this.state.theme);
-    await this._loadHeroModel(this.state.gender, false);
-    this._applyOutfitToCurrentHero();
-    await this._applyWeaponToCurrentHero();
-    await this._syncPetModel();
-  }
-
-  /**
-   * 教師後台即時預覽替換本地 .vrm 或 .glb 模型
-   */
+  /* ==========================================================================
+     教師後台自訂 .glb / .vrm 即時預覽載入（保留擴充能力）
+     ========================================================================== */
   async loadCustomPreviewFile(gender, file) {
-    if (!file) return { ok: false, message: "請先選取 .vrm 或 .glb 模型檔案" };
-    const ext = file.name.toLowerCase().split(".").pop();
-    if (ext !== "vrm" && ext !== "glb") {
-      return { ok: false, message: "僅支援 .vrm 或 .glb 格式的 3D 模型" };
-    }
-    const gKey = gender === "girl" ? "girl" : "boy";
-    if (this.customModelOverrides[gKey]?.url) {
-      URL.revokeObjectURL(this.customModelOverrides[gKey].url);
-    }
-    const blobUrl = URL.createObjectURL(file);
-    this.customModelOverrides[gKey] = { url: blobUrl, fileName: file.name };
+    const g = gender === "girl" ? "girl" : "boy";
+    try {
+      const loader = new GLTFLoader();
+      const objUrl = URL.createObjectURL(file);
+      const gltf = await new Promise((resolve, reject) => {
+        loader.load(objUrl, resolve, undefined, reject);
+      });
+      URL.revokeObjectURL(objUrl);
 
-    if (this.state.gender === gKey || !this.fixedGender) {
-      this.state.gender = gKey;
-      await this._loadHeroModel(gKey, true);
-      this.triggerCelebrate();
+      const model = gltf.scene;
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+      const scale = 1.75 / maxDim;
+      model.scale.setScalar(scale);
+
+      const boxScaled = new THREE.Box3().setFromObject(model);
+      const center = new THREE.Vector3();
+      boxScaled.getCenter(center);
+      model.position.set(-center.x, -boxScaled.min.y + 0.02, -center.z);
+
+      this.customModels[g] = model;
+      this._refreshCustomModelVisibility();
+      return { ok: true, fileName: file.name };
+    } catch (err) {
+      return { ok: false, message: `無法解析 3D 檔案：${err?.message || err}` };
     }
-    return { ok: true, fileName: file.name, gender: gKey };
   }
 
   async resetCustomModel(gender) {
-    const gKey = gender === "girl" ? "girl" : "boy";
-    if (this.customModelOverrides[gKey]?.url) {
-      URL.revokeObjectURL(this.customModelOverrides[gKey].url);
+    const g = gender === "girl" ? "girl" : "boy";
+    this.customModels[g] = null;
+    this._refreshCustomModelVisibility();
+  }
+
+  _refreshCustomModelVisibility() {
+    if (!this.isWebGL || !this.customModelSlot) return;
+    while (this.customModelSlot.children.length > 0) {
+      this.customModelSlot.remove(this.customModelSlot.children[0]);
     }
-    this.customModelOverrides[gKey] = null;
-    if (this.state.gender === gKey) {
-      await this._loadHeroModel(gKey, true);
+    const custom = this.customModels[this.state.gender];
+    if (custom) {
+      this.customModelSlot.add(custom);
+      this.customModelSlot.visible = true;
+      this.figureGroup.visible = false;
+      this.state.usingCustomGlb = true;
+    } else {
+      this.customModelSlot.visible = false;
+      this.figureGroup.visible = true;
+      this.state.usingCustomGlb = false;
     }
   }
 
-  _applyThemeLights(themeName) {
-    const cfg = THEME_LIGHTS[themeName] || THEME_LIGHTS.celestial;
-    if (this.keyLight) this.keyLight.color.setHex(cfg.key);
-    if (this.hemiLight) {
-      this.hemiLight.color.setHex(cfg.hemiSky);
-      this.hemiLight.groundColor.setHex(cfg.hemiGround);
+  /* ==========================================================================
+     V2 公開 API：syncFromState / triggerCelebrate / rotateBy / resetView / resize / dispose / getDebugInfo
+     ========================================================================== */
+  syncFromState(partial = {}) {
+    const nextGender = this.fixedGender || (partial.gender !== undefined ? (partial.gender === "girl" ? "girl" : "boy") : this.state.gender);
+    const nextOutfit = partial.outfitId !== undefined ? (partial.outfitId || "outfit_summer_uniform") : this.state.outfitId;
+    const nextWeapon = partial.weaponId !== undefined ? (partial.weaponId || "wp_basic") : this.state.weaponId;
+    const nextPet = partial.petId !== undefined ? (partial.petId || null) : this.state.petId;
+    const nextStage = partial.petStage !== undefined ? Math.max(1, Number(partial.petStage) || 1) : this.state.petStage;
+    const nextTheme = partial.theme !== undefined ? (partial.theme || "celestial") : this.state.theme;
+
+    const texChanged =
+      nextGender !== this.state.gender ||
+      nextOutfit !== this.state.outfitId ||
+      !this.state.frontTextureUrl;
+
+    this.state = {
+      ...this.state,
+      gender: nextGender,
+      outfitId: nextOutfit,
+      weaponId: nextWeapon,
+      petId: nextPet,
+      petStage: nextStage,
+      theme: nextTheme
+    };
+
+    if (texChanged) {
+      this._applyUniformTextures(nextGender, nextOutfit);
     }
-    if (this.rimLight) this.rimLight.color.setHex(cfg.rim);
-    if (this.pedestal?.userData) {
-      this.pedestal.userData.petalMat.color.setHex(cfg.lotusPetal);
-      this.pedestal.userData.coreMat.color.setHex(cfg.lotusCore);
-      this.pedestal.userData.goldMat.color.setHex(cfg.lotusGold);
-      this.pedestal.userData.haloRing.material.color.setHex(cfg.lotusGold);
+
+    if (!this.isWebGL) return;
+
+    this._refreshCustomModelVisibility();
+    this._rebuildWeapon(nextWeapon);
+    this._rebuildPet(nextPet, nextStage);
+    this.setTheme(nextTheme);
+  }
+
+  setTheme(themeName) {
+    this.state.theme = themeName || "celestial";
+    if (!this.isWebGL) return;
+    const cfg = THEME_LIGHTS[this.state.theme] || THEME_LIGHTS.celestial;
+    if (this.lights.hemi) {
+      this.lights.hemi.color.setHex(cfg.hemiSky);
+      this.lights.hemi.groundColor.setHex(cfg.hemiGround);
+    }
+    if (this.lights.rim) this.lights.rim.color.setHex(cfg.rim);
+    if (this.stageParts.baseMat) this.stageParts.baseMat.color.setHex(cfg.stage);
+    if (this.stageParts.ringMat) {
+      this.stageParts.ringMat.color.setHex(cfg.ring);
+      this.stageParts.ringMat.emissive.setHex(cfg.ring);
+    }
+    if (this.stageParts.acrylicMat) this.stageParts.acrylicMat.color.setHex(cfg.acrylic);
+    if (this.stageParts.innerRingMat) {
+      this.stageParts.innerRingMat.color.setHex(cfg.rim);
+      this.stageParts.innerRingMat.emissive.setHex(cfg.rim);
+    }
+    for (const cMat of this.coreMats) {
+      cMat.color.setHex(cfg.acrylic);
     }
   }
 
-  /**
-   * 觸發骨骼歡呼跳躍動作（答對題目／換裝／互動鍵）
-   */
-  triggerCelebrate() {
-    this.cheerTimer = 1.25;
-    if (this.heroActions?.cheer && this.heroActions?.idle) {
-      const cheer = this.heroActions.cheer;
-      const idle = this.heroActions.idle;
-      cheer.reset();
-      cheer.setLoop(THREE.LoopOnce, 1);
-      cheer.clampWhenFinished = false;
-      idle.crossFadeTo(cheer, 0.14, false);
-      cheer.play();
-      setTimeout(() => {
-        if (!this.disposed && this.heroActions?.idle) {
-          this.heroActions.idle.reset().play();
-          cheer.crossFadeTo(this.heroActions.idle, 0.25, false);
-        }
-      }, 1150);
-    }
+  triggerCelebrate(kind = "correct") {
+    if (!this.isWebGL) return;
+    this.celebrateKind = kind;
+    this.celebrateDuration = kind === "levelup" ? 1.05 : 0.78;
+    this.celebrateTimer = this.celebrateDuration;
+    this._spawnStarParticles(kind === "levelup" ? 12 : 7);
   }
 
   resetView() {
-    this.targetRotY = 0.12;
+    this.targetRotY = this.compact ? 0.08 : 0.14;
   }
 
   rotateBy(deltaRad) {
     this.targetRotY += deltaRad;
   }
 
+  resize() {
+    if (!this.isWebGL || !this.mountEl || !this.renderer || !this.camera) return;
+    const w = this.mountEl.clientWidth;
+    const h = this.mountEl.clientHeight;
+    if (w < 40 || h < 40) return;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h, false);
+  }
+
+  dispose() {
+    this.disposed = true;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
+    window.removeEventListener("resize", this._onWindowResize);
+    if (this.scene) {
+      this.scene.traverse(obj => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+          else obj.material.dispose();
+        }
+      });
+    }
+    this.textureCache.forEach(tex => tex.dispose());
+    this.textureCache.clear();
+    if (this.renderer) {
+      this.renderer.dispose();
+      this.renderer.domElement?.remove();
+      this.renderer = null;
+    }
+  }
+
   getDebugInfo() {
     let meshCount = 0;
     if (this.scene) {
-      this.scene.traverse(o => {
-        if (o.isMesh) meshCount++;
+      this.scene.traverse(obj => {
+        if (obj.isMesh) meshCount++;
       });
     }
     return {
-      webglReady: this.webglReady,
-      gender: this.currentHeroGender || this.state.gender,
-      source: this.currentHeroSourceKey,
-      isVrm: Boolean(this.currentHeroVrm),
-      meshCount,
-      rotY: Number(this.currentRotY.toFixed(3)),
+      webglReady: this.isWebGL,
+      gender: this.state.gender,
       outfitId: this.state.outfitId,
       weaponId: this.state.weaponId,
-      petId: this.state.petId
+      petId: this.state.petId,
+      petStage: this.state.petStage,
+      rotY: Number(this.currentRotY.toFixed(3)),
+      meshCount,
+      frontTextureUrl: this.state.frontTextureUrl,
+      backTextureUrl: this.state.backTextureUrl,
+      texturesLoaded: this.state.texturesLoaded
     };
   }
 
-  _bindInteractions() {
-    const dom = this.renderer.domElement;
-    dom.addEventListener("pointerdown", e => {
-      this.dragging = true;
-      this.dragStartX = e.clientX;
-      this.dragStartY = e.clientY;
-      this.lastPointerX = e.clientX;
-      this.dragLockedAxis = null;
-      try {
-        dom.setPointerCapture(e.pointerId);
-      } catch {
-        // 忽略
+  _spawnStarParticles(count) {
+    if (!this.particleGroup) return;
+    const colors = [0xfbbf24, 0xf472b6, 0x38bdf8, 0x34d399];
+    for (let i = 0; i < count; i++) {
+      const mat = makeMat(colors[i % colors.length], {
+        emissive: colors[i % colors.length],
+        emissiveIntensity: 0.6,
+        transparent: true,
+        opacity: 1
+      });
+      const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), mat);
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+      const radius = 0.3 + Math.random() * 0.5;
+      mesh.position.set(Math.cos(angle) * radius, 0.75 + Math.random() * 0.75, Math.sin(angle) * radius);
+      this.particleGroup.add(mesh);
+      this.particles.push({
+        mesh,
+        vy: 0.9 + Math.random() * 0.7,
+        vx: Math.cos(angle) * 0.35,
+        vz: Math.sin(angle) * 0.35,
+        life: 0.85,
+        maxLife: 0.85
+      });
+    }
+  }
+
+  _bindPointerRotation(canvas) {
+    let dragging = false;
+    let lockedHorizontal = false;
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+
+    canvas.addEventListener("pointerdown", e => {
+      dragging = true;
+      lockedHorizontal = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      lastX = e.clientX;
+    });
+
+    canvas.addEventListener("pointermove", e => {
+      if (!dragging) return;
+      const dxTotal = Math.abs(e.clientX - startX);
+      const dyTotal = Math.abs(e.clientY - startY);
+      if (!lockedHorizontal && (dxTotal > 4 || dyTotal > 4)) {
+        if (dxTotal >= dyTotal) {
+          lockedHorizontal = true;
+          try {
+            canvas.setPointerCapture(e.pointerId);
+          } catch {
+            // 略過
+          }
+        } else {
+          dragging = false;
+          return;
+        }
+      }
+      if (lockedHorizontal) {
+        const deltaX = e.clientX - lastX;
+        lastX = e.clientX;
+        this.targetRotY += deltaX * 0.015;
       }
     });
 
-    dom.addEventListener("pointermove", e => {
-      if (!this.dragging) return;
-      const totalDx = Math.abs(e.clientX - this.dragStartX);
-      const totalDy = Math.abs(e.clientY - this.dragStartY);
-      if (!this.dragLockedAxis && (totalDx > 5 || totalDy > 5)) {
-        this.dragLockedAxis = totalDx >= totalDy ? "x" : "y";
-      }
-      if (this.dragLockedAxis === "x") {
-        const dx = e.clientX - this.lastPointerX;
-        this.targetRotY += dx * 0.013;
-      }
-      this.lastPointerX = e.clientX;
-    });
-
-    const stopDrag = e => {
-      this.dragging = false;
-      this.dragLockedAxis = null;
+    const endDrag = e => {
+      dragging = false;
+      lockedHorizontal = false;
       try {
-        dom.releasePointerCapture(e.pointerId);
+        if (canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
       } catch {
-        // 忽略
+        // 略過
       }
     };
-    dom.addEventListener("pointerup", stopDrag);
-    dom.addEventListener("pointercancel", stopDrag);
+
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
   }
 
   _bindResize() {
-    this.resizeObserver = new ResizeObserver(() => this.resize());
-    this.resizeObserver.observe(this.mountEl);
-  }
-
-  resize() {
-    if (!this.webglReady || !this.mountEl || !this.renderer || !this.camera) return;
-    const w = this.mountEl.clientWidth;
-    const h = this.mountEl.clientHeight;
-    if (w < 20 || h < 20) return;
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h);
+    if (typeof ResizeObserver !== "undefined") {
+      this.resizeObserver = new ResizeObserver(() => this.resize());
+      this.resizeObserver.observe(this.mountEl);
+    }
+    window.addEventListener("resize", this._onWindowResize);
   }
 
   _animate() {
-    if (this.disposed) return;
+    if (this.disposed || !this.isWebGL) return;
     this.rafId = requestAnimationFrame(() => this._animate());
 
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.elapsedTime;
 
-    // 阻尼平滑 360° 旋轉
     this.currentRotY += (this.targetRotY - this.currentRotY) * Math.min(1, dt * 11);
-    if (this.turnTable) {
-      this.turnTable.rotation.y = this.currentRotY;
+
+    const breathScale = 1 + Math.sin(elapsed * 2.4) * 0.012;
+    let jumpY = 0;
+    let celebrateSpin = 0;
+
+    if (this.celebrateTimer > 0) {
+      this.celebrateTimer = Math.max(0, this.celebrateTimer - dt);
+      const progress = 1 - this.celebrateTimer / this.celebrateDuration;
+      const height = this.celebrateKind === "levelup" ? 0.34 : 0.22;
+      jumpY = Math.sin(progress * Math.PI) * height;
+      if (this.celebrateKind === "levelup") {
+        celebrateSpin = progress * Math.PI * 2;
+      }
     }
 
-    // 骨骼動畫更新
-    if (this.heroMixer) this.heroMixer.update(dt);
-    if (this.petMixer) this.petMixer.update(dt);
+    this.rootTurntable.rotation.y = this.currentRotY + celebrateSpin;
+    this.figureGroup.position.y = 0.04 + jumpY;
+    this.figureGroup.scale.set(1, breathScale, 1);
+    if (this.customModelSlot.visible) {
+      this.customModelSlot.position.y = jumpY;
+    }
 
-    // 若載入的是外部 VRM 模型，以 Humanoid 骨骼驅動自然呼吸與歡呼
-    if (this.currentHeroVrm) {
-      const h = this.currentHeroVrm.humanoid;
-      const spine = h?.getNormalizedBoneNode("spine");
-      const head = h?.getNormalizedBoneNode("head");
-      const lArm = h?.getNormalizedBoneNode("leftUpperArm");
-      const rArm = h?.getNormalizedBoneNode("rightUpperArm");
-      if (spine) spine.rotation.x = Math.sin(elapsed * 2.0) * 0.03;
-      if (head) head.rotation.y = Math.sin(elapsed * 1.1) * 0.09;
-      if (this.cheerTimer > 0) {
-        const wave = Math.sin(elapsed * 14) * 0.35;
-        if (lArm) lArm.rotation.z = -1.2 + wave;
-        if (rArm) rArm.rotation.z = 1.2 - wave;
+    if (this.weaponFloatGroup && this.weaponFloatGroup.visible) {
+      this.weaponFloatGroup.position.y = 0.88 + Math.sin(elapsed * 2.8) * 0.065 + jumpY * 0.7;
+      this.rightHandSlot.rotation.y = elapsed * 0.9;
+    }
+
+    const petBody = this.petSlot.getObjectByName("petAnimatedBody");
+    if (petBody) {
+      const hop = Math.abs(Math.sin(elapsed * 3.2)) * 0.09 + jumpY * 0.85;
+      petBody.position.y = hop;
+      petBody.rotation.y = Math.sin(elapsed * 1.8) * 0.14;
+    }
+
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.particleGroup.remove(p.mesh);
+        p.mesh.geometry.dispose();
+        p.mesh.material.dispose();
+        this.particles.splice(i, 1);
       } else {
-        if (lArm) lArm.rotation.z = 1.12;
-        if (rArm) rArm.rotation.z = -1.12;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.mesh.rotation.y += dt * 4.5;
+        p.mesh.material.opacity = Math.max(0, p.life / p.maxLife);
       }
-      this.currentHeroVrm.update(dt);
-    }
-
-    // 歡呼計時與額外柔和躍動
-    if (this.cheerTimer > 0) {
-      this.cheerTimer = Math.max(0, this.cheerTimer - dt);
-      if (this.currentHeroVrm && this.heroHolder) {
-        this.heroHolder.position.y = Math.abs(Math.sin(this.cheerTimer * Math.PI * 2.2)) * 0.22;
-      }
-    } else if (this.heroHolder) {
-      this.heroHolder.position.y = 0;
-    }
-
-    // 蓮花底座仙氣光環與靈塵粒子上升動畫
-    if (this.pedestal?.userData) {
-      const { haloRing, dustPoints } = this.pedestal.userData;
-      if (haloRing) {
-        haloRing.rotation.z = elapsed * 0.45;
-        haloRing.position.y = 0.06 + Math.sin(elapsed * 2.1) * 0.03;
-      }
-      if (dustPoints) {
-        const attr = dustPoints.geometry.attributes.position;
-        for (let i = 0; i < attr.count; i++) {
-          let y = attr.getY(i) + dt * 0.28;
-          if (y > 1.75) y = 0.04;
-          attr.setY(i, y);
-        }
-        attr.needsUpdate = true;
-        dustPoints.rotation.y = elapsed * 0.18;
-      }
-    }
-
-    if (this.petHalo && this.petHalo.visible) {
-      this.petHalo.rotation.z = elapsed * 1.6;
     }
 
     this.renderer.render(this.scene, this.camera);
-  }
-
-  dispose() {
-    this.disposed = true;
-    if (this.rafId) cancelAnimationFrame(this.rafId);
-    this.resizeObserver?.disconnect?.();
-    if (this.scene) disposeObject3D(this.scene);
-    this.toonGradient?.dispose?.();
-    this.outlineMat?.dispose?.();
-    this.renderer?.dispose?.();
   }
 }

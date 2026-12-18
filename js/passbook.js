@@ -6,6 +6,7 @@ import { getLevelInfo, getPetEvolution, getHkTimeString, STUDENT_ID_PATTERN } fr
 import { hasStudentPin, normalizeProfile, saveProfile } from "./state.js";
 import { cloudSaveStudentProfile, isCloudSyncConfigured } from "./cloud-sync.js";
 import { playTone } from "./audio.js";
+import { resolveAvatarUrls } from "./avatar3d.js";
 
 function escapeHtml(str) {
   return String(str ?? "")
@@ -34,11 +35,11 @@ function decodeBase64Utf8(code) {
 }
 
 export const DEFAULT_OUTFIT_ITEM = {
-  id: "outfit_uniform",
-  name: "賜豪學院制服",
+  id: "outfit_summer_uniform",
+  name: "保良局夏季校服",
   price: 0,
   emoji: "👔",
-  buffText: "4A 班經典深藍學院制服（預設外觀）"
+  buffText: "4A 班經典短袖白恤衫校服（預設外觀，隨角色自動切換男女款）"
 };
 
 export const DEFAULT_WEAPON_ITEM = {
@@ -84,9 +85,7 @@ export function renderPassbookAndInventory(profile, shopCatalog) {
   const chips = [];
 
   (profile.ownedOutfits || []).forEach(oid => {
-    const o = oid === "outfit_uniform"
-      ? DEFAULT_OUTFIT_ITEM
-      : (shopCatalog.outfits || []).find(x => x.id === oid);
+    const o = (shopCatalog.outfits || []).find(x => x.id === oid) || (oid === "outfit_summer_uniform" ? DEFAULT_OUTFIT_ITEM : null);
     if (o) chips.push(`<span class="hud-pill">${o.emoji} ${escapeHtml(o.name)}</span>`);
   });
   profile.ownedPets.forEach(pid => {
@@ -130,7 +129,7 @@ export function renderPassbookAndInventory(profile, shopCatalog) {
 export function renderShopView({ profile, shopCatalog, activeShopTab, onBuy, onEquip }) {
   const grid = document.getElementById("shopGrid");
   let items = (shopCatalog[activeShopTab] || []).slice();
-  if (activeShopTab === "outfits") {
+  if (activeShopTab === "outfits" && !items.some(x => x.id === "outfit_summer_uniform")) {
     items = [DEFAULT_OUTFIT_ITEM, ...items];
   } else if (activeShopTab === "weapons") {
     items = [DEFAULT_WEAPON_ITEM, ...items];
@@ -141,7 +140,7 @@ export function renderShopView({ profile, shopCatalog, activeShopTab, onBuy, onE
     const owned = activeShopTab === "pets"
       ? profile.ownedPets.includes(item.id)
       : activeShopTab === "outfits"
-      ? (profile.ownedOutfits || ["outfit_uniform"]).includes(item.id)
+      ? (profile.ownedOutfits || ["outfit_summer_uniform"]).includes(item.id) || item.price === 0
       : activeShopTab === "weapons"
       ? profile.ownedWeapons.includes(item.id)
       : profile.ownedGifts.includes(item.id);
@@ -166,7 +165,10 @@ export function renderShopView({ profile, shopCatalog, activeShopTab, onBuy, onE
       actionBtn = `<button class="btn-secondary" style="width:100%;" data-action="equip" data-cat="${activeShopTab}" data-id="${item.id}">設為裝備</button>`;
     }
 
-    const visual = item.img
+    const outfitImgUrl = activeShopTab === "outfits" ? resolveAvatarUrls(profile.gender, item.id).front : null;
+    const visual = outfitImgUrl
+      ? `<img class="shop-outfit-img" src="${outfitImgUrl}" alt="${escapeHtml(displayName)}">`
+      : item.img
       ? `<img src="${item.img}" alt="${escapeHtml(displayName)}">`
       : `<div class="shop-emoji">${item.emoji}</div>`;
 
@@ -224,7 +226,7 @@ export function buyShopItem({ profile, shopCatalog, cat, id, showToast, onUpdate
     if (!profile.ownedPets.includes(id)) profile.ownedPets.push(id);
     profile.equippedPet = id;
   } else if (cat === "outfits") {
-    if (!Array.isArray(profile.ownedOutfits)) profile.ownedOutfits = ["outfit_uniform"];
+    if (!Array.isArray(profile.ownedOutfits)) profile.ownedOutfits = ["outfit_summer_uniform"];
     if (!profile.ownedOutfits.includes(id)) profile.ownedOutfits.push(id);
     profile.equippedOutfit = id;
   } else if (cat === "weapons") {

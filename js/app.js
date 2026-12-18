@@ -53,7 +53,7 @@ import {
   renderShopView
 } from "./passbook.js";
 import { initTeacherTools } from "./teacher-tools.js";
-import { Avatar3DStage } from "./avatar3d.js";
+import { Avatar3DStage, resolveAvatarUrls } from "./avatar3d.js";
 import { AmbientParticles } from "./particles.js";
 import { syncFromNotionProxy } from "./notion-cms.js";
 
@@ -187,7 +187,7 @@ function syncAvatar3D() {
 
   avatar3D.syncFromState({
     gender: currentProfile.gender || "boy",
-    outfitId: currentProfile.equippedOutfit || "outfit_uniform",
+    outfitId: currentProfile.equippedOutfit || "outfit_summer_uniform",
     weaponId: currentProfile.equippedWeapon || "wp_basic",
     petId: currentProfile.equippedPet || null,
     petStage: petEvo ? petEvo.stage : 1,
@@ -260,7 +260,7 @@ function renderLobbyHud() {
   const genderCfg = GENDER_CONFIG[currentProfile.gender] || GENDER_CONFIG.boy;
 
   document.getElementById("hudAvatarImg").src = avatarSrc;
-  document.getElementById("fallbackAvatarImg").src = avatarSrc;
+  document.getElementById("fallbackAvatarImg").src = resolveAvatarUrls(currentProfile.gender, currentProfile.equippedOutfit).front;
   document.getElementById("hudLevelBadge").textContent = `Lv.${lv.level}`;
   document.getElementById("hudRankName").textContent = lv.title;
   document.getElementById("hudStudentTag").textContent = `${currentProfile.id}・${genderCfg.label}`;
@@ -277,9 +277,7 @@ function renderLobbyHud() {
     : "🐉 未領養神獸";
 
   // 寶物閣裝備摘要
-  const outfitObj = currentProfile.equippedOutfit === "outfit_uniform"
-    ? DEFAULT_OUTFIT_ITEM
-    : (shopCatalog.outfits || []).find(o => o.id === currentProfile.equippedOutfit) || DEFAULT_OUTFIT_ITEM;
+  const outfitObj = (shopCatalog.outfits || []).find(o => o.id === currentProfile.equippedOutfit) || DEFAULT_OUTFIT_ITEM;
   const wpObj = currentProfile.equippedWeapon === "wp_basic"
     ? DEFAULT_WEAPON_ITEM
     : (shopCatalog.weapons || []).find(w => w.id === currentProfile.equippedWeapon) || DEFAULT_WEAPON_ITEM;

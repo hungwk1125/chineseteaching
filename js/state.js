@@ -69,8 +69,8 @@ export function defaultProfile(id) {
     bestCombo: 0,
     ownedPets: [],
     equippedPet: null,
-    ownedOutfits: ["outfit_uniform"],
-    equippedOutfit: "outfit_uniform",
+    ownedOutfits: ["outfit_summer_uniform"],
+    equippedOutfit: "outfit_summer_uniform",
     ownedWeapons: ["wp_basic"],
     equippedWeapon: "wp_basic",
     ownedGifts: [],
@@ -99,11 +99,20 @@ export function normalizeProfile(rawProfile, fallbackId) {
   merged.coins = Math.max(0, Number(merged.coins) || 0);
   merged.bestCombo = Math.max(0, Number(merged.bestCombo) || 0);
   merged.ownedPets = Array.isArray(merged.ownedPets) ? merged.ownedPets : [];
-  merged.ownedOutfits = Array.isArray(merged.ownedOutfits) ? merged.ownedOutfits : ["outfit_uniform"];
-  if (!merged.ownedOutfits.includes("outfit_uniform")) {
-    merged.ownedOutfits.unshift("outfit_uniform");
+  const legacyOutfitMap = {
+    outfit_uniform: "outfit_summer_uniform",
+    outfit_sakura_cape: "outfit_pe_kit",
+    outfit_scholar_robe: "outfit_winter_uniform",
+    outfit_jade_hanfu: "outfit_winter_uniform",
+    outfit_festival_gala: "outfit_winter_sweater"
+  };
+  merged.ownedOutfits = Array.isArray(merged.ownedOutfits)
+    ? Array.from(new Set(merged.ownedOutfits.map(id => legacyOutfitMap[id] || id)))
+    : ["outfit_summer_uniform"];
+  if (!merged.ownedOutfits.includes("outfit_summer_uniform")) {
+    merged.ownedOutfits.unshift("outfit_summer_uniform");
   }
-  merged.equippedOutfit = merged.equippedOutfit || "outfit_uniform";
+  merged.equippedOutfit = legacyOutfitMap[merged.equippedOutfit] || merged.equippedOutfit || "outfit_summer_uniform";
   merged.ownedWeapons = Array.isArray(merged.ownedWeapons) ? merged.ownedWeapons : ["wp_basic"];
   if (!merged.ownedWeapons.includes("wp_basic")) {
     merged.ownedWeapons.unshift("wp_basic");
