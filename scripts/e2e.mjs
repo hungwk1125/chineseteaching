@@ -317,9 +317,14 @@ async function run() {
     }
     await browser.screenshot("v2_04_shop_3d_dressup.png");
 
-    // 旋轉 180° 檢視真實背面校服
-    await browser.evalJs(`window.__CHIHAO_3D__.rotateBy(Math.PI);`);
-    await wait(950);
+    // 旋轉 90° 檢視全立體側面輪廓（確認側面絕不扁平）
+    await browser.evalJs(`window.__CHIHAO_3D__.rotateBy(Math.PI * 0.5);`);
+    await wait(900);
+    await browser.screenshot("v2_04a_shop_side_90deg.png");
+
+    // 再旋轉 90°（累計 180°）檢視全立體背面校服與髮型
+    await browser.evalJs(`window.__CHIHAO_3D__.rotateBy(Math.PI * 0.5);`);
+    await wait(900);
     const rotAfter = await browser.evalJs(`return window.__CHIHAO_3D__.getDebugInfo();`);
     await browser.screenshot("v2_04b_shop_back_view.png");
     await browser.evalJs(`window.__CHIHAO_3D__.resetView();`);
