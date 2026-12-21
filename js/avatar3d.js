@@ -1,11 +1,11 @@
 /**
- * 賜豪「閲」遊記 — Three.js 360° 全立體 Q 版保良局校服 3D 角色與即時換裝引擎
+ * 賜豪「閲」遊記 — Three.js 3D 雙面立體保良局校服人偶＋即時換裝引擎（高還原原畫版）
  * 特性：
- * - 100% 真實立體體積建模（Volumetric Sculpted Chibi 3D）：正面、90° 側面與 180° 背面皆圓潤立體不扁平
- * - 以 512×512 高解析 CanvasTexture 繪製日系動漫大眼／腮紅／微笑五官與保良局 PLK 校徽胸章
- * - 完整還原男／女同學共 8 套保良局真實校服：夏季校服、PLK 藍黃運動服、冬季長袖（校呔／蝴蝶結百褶裙）、冬季 V 領冷衫外套／背心
- * - 右手實握 3D 文房神兵（4 款）＋ 左側腳邊 3D 進化神獸（書靈小龍／星墨小狐 Lv.1–Lv.5）
- * - iPad Safari 觸控 360° 旋轉（touch-action: pan-y）＋ WebGL 降級 2D 保護＋教師 .glb 預覽介面
+ * - 以 16 張正背面真實保良局王賜豪（田心谷）小學校服去背原畫建構多層厚邊 3D 雙面立體人偶
+ * - 正面與背面 360° 旋轉精準對齊，支援男同學／女同學及 4 款校服套裝（共 8 組正背面外觀）
+ * - 右側浮空 3D 文房神兵（4 款）＋ 左側腳邊 3D 進化神獸（書靈小龍／星墨小狐 Lv.1–Lv.5）
+ * - 完整相容 V2 大廳、雙 3D 入學選角（compact 模式）、天宮寶庫試穿與教師自訂 .glb 預覽
+ * - iPad Safari 觸控 360° 旋轉（touch-action: pan-y）＋ WebGL 降級 2D 保護
  */
 
 import * as THREE from "three";
@@ -25,10 +25,10 @@ export const UNIFORM_TEXTURE_KEYS = {
 };
 
 const THEME_LIGHTS = {
-  celestial: { hemiSky: 0xf0fdfa, hemiGround: 0xfde68a, rim: 0x38bdf8, stage: 0xecfeff, ring: 0xf59e0b },
-  sakura: { hemiSky: 0xfff5f8, hemiGround: 0xfbcfe8, rim: 0xf472b6, stage: 0xfff1f5, ring: 0xf59e0b },
-  jade: { hemiSky: 0xf0fdfa, hemiGround: 0x99f6e4, rim: 0x14b8a6, stage: 0xecfeff, ring: 0x0ea5e9 },
-  starlight: { hemiSky: 0xeef2ff, hemiGround: 0xc7d2fe, rim: 0x818cf8, stage: 0xf5f3ff, ring: 0xfbbf24 }
+  celestial: { hemiSky: 0xf0fdfa, hemiGround: 0xfde68a, rim: 0x38bdf8, stage: 0xecfeff, ring: 0xf59e0b, acrylic: 0xdffaf6 },
+  sakura: { hemiSky: 0xfff5f8, hemiGround: 0xfbcfe8, rim: 0xf472b6, stage: 0xfff1f5, ring: 0xf59e0b, acrylic: 0xffe4ec },
+  jade: { hemiSky: 0xf0fdfa, hemiGround: 0x99f6e4, rim: 0x14b8a6, stage: 0xecfeff, ring: 0x0ea5e9, acrylic: 0xdffaf6 },
+  starlight: { hemiSky: 0xeef2ff, hemiGround: 0xc7d2fe, rim: 0x818cf8, stage: 0xf5f3ff, ring: 0xfbbf24, acrylic: 0xe8e5ff }
 };
 
 export function resolveAvatarUrls(gender, outfitId) {
@@ -43,13 +43,12 @@ export function resolveAvatarUrls(gender, outfitId) {
 function makeMat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({
     color,
-    roughness: opts.roughness ?? 0.62,
-    metalness: opts.metalness ?? 0.06,
+    roughness: opts.roughness ?? 0.5,
+    metalness: opts.metalness ?? 0.1,
     emissive: opts.emissive ?? 0x000000,
     emissiveIntensity: opts.emissiveIntensity ?? 0,
     transparent: Boolean(opts.transparent),
     opacity: opts.opacity ?? 1,
-    map: opts.map ?? null,
     side: opts.doubleSided ? THREE.DoubleSide : THREE.FrontSide
   });
 }
@@ -67,183 +66,6 @@ function disposeGroup(group) {
       }
     });
   }
-}
-
-/* ============================================================================
-   高解析日系動漫五官貼圖產生器（貼合球形 3D 頭部，正面與側面皆自然圓潤）
-   ============================================================================ */
-function createAnimeFaceTexture(gender) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d");
-
-  // 柔和奶油膚色底（完整覆蓋球面 UV，杜絕接縫）
-  ctx.fillStyle = "#ffe5cf";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // Three.js SphereGeometry 預設正面 (+Z) 對應 UV u = 0.25 (x = 256) 或旋轉後 u = 0.50 (x = 512)
-  // 我們把頭部球體 rotation.y = -Math.PI / 2，讓 u = 0.50 (cx = 512) 精準朝向正面 +Z！
-  const cx = 512;
-  const cy = 264;
-  const isGirl = gender === "girl";
-
-  // 柔焦臉頰腮紅
-  [-1, 1].forEach(side => {
-    const bx = cx + side * 88;
-    const by = cy + 44;
-    const grad = ctx.createRadialGradient(bx, by, 4, bx, by, 34);
-    grad.addColorStop(0, isGirl ? "rgba(251, 113, 133, 0.54)" : "rgba(251, 146, 156, 0.44)");
-    grad.addColorStop(1, "rgba(251, 146, 156, 0)");
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.ellipse(bx, by, 36, 20, 0, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  // 日系動漫大眼（雙層漸層栗棕虹膜＋上睫毛＋雙重星光高光）
-  [-1, 1].forEach(side => {
-    const ex = cx + side * 60;
-    const ey = cy + 4;
-    const rx = isGirl ? 29 : 26;
-    const ry = isGirl ? 35 : 31;
-
-    // 眼白底
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.ellipse(ex, ey, rx + 3, ry + 1, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 栗棕色漸層虹膜
-    const irisGrad = ctx.createLinearGradient(ex, ey - ry, ex, ey + ry);
-    irisGrad.addColorStop(0, "#231410");
-    irisGrad.addColorStop(0.45, isGirl ? "#5c3424" : "#4a2c1d");
-    irisGrad.addColorStop(0.85, isGirl ? "#b46d3d" : "#9c5e31");
-    irisGrad.addColorStop(1, "#e5a96b");
-    ctx.fillStyle = irisGrad;
-    ctx.beginPath();
-    ctx.ellipse(ex, ey + 1, rx - 1, ry - 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 瞳孔中心
-    ctx.fillStyle = "#1c100d";
-    ctx.beginPath();
-    ctx.ellipse(ex, ey + 2, rx * 0.45, ry * 0.46, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 雙重動漫高光
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.ellipse(ex - 7, ey - 10, 7.5, 8.5, -0.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(ex + 8, ey + 9, 4.0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 濃密彎曲上睫毛線
-    ctx.strokeStyle = "#221512";
-    ctx.lineWidth = isGirl ? 6.5 : 5.5;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.ellipse(ex, ey - 2, rx + 3, ry + 1, 0, Math.PI * 1.08, Math.PI * 1.92);
-    ctx.stroke();
-
-    // 女生微翹眼尾睫毛
-    if (isGirl) {
-      ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      ctx.moveTo(ex + side * (rx + 1), ey - 10);
-      ctx.lineTo(ex + side * (rx + 10), ey - 15);
-      ctx.stroke();
-    }
-
-    // 眉毛（藏於瀏海邊緣下，表情柔和）
-    ctx.strokeStyle = isGirl ? "#4a332a" : "#252936";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(ex - 16, ey - ry - 14);
-    ctx.quadraticCurveTo(ex, ey - ry - 20, ex + 16, ey - ry - 14);
-    ctx.stroke();
-  });
-
-  // 可愛小巧鼻影點
-  ctx.fillStyle = "rgba(194, 120, 88, 0.55)";
-  ctx.beginPath();
-  ctx.arc(cx, cy + 32, 3, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 親切開朗微笑嘴弧
-  ctx.strokeStyle = "#b4533c";
-  ctx.lineWidth = 5;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.arc(cx, cy + 42, 17, Math.PI * 0.16, Math.PI * 0.84);
-  ctx.stroke();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/* ============================================================================
-   保良局校徽與 PLK 運動服字樣胸章貼圖
-   ============================================================================ */
-function createCrestTexture(mode = "crest") {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, 128, 128);
-
-  if (mode === "plk") {
-    ctx.font = "900 44px 'Segoe UI', sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "#fde047";
-    ctx.strokeStyle = "#1e3a8a";
-    ctx.lineWidth = 5;
-    ctx.strokeText("PLK", 64, 64);
-    ctx.fillText("PLK", 64, 64);
-  } else {
-    // 盾形保良局紅金藍校徽
-    ctx.beginPath();
-    ctx.moveTo(64, 10);
-    ctx.lineTo(110, 26);
-    ctx.lineTo(110, 68);
-    ctx.quadraticCurveTo(110, 104, 64, 118);
-    ctx.quadraticCurveTo(18, 104, 18, 68);
-    ctx.lineTo(18, 26);
-    ctx.closePath();
-    ctx.fillStyle = "#b91c1c";
-    ctx.fill();
-    ctx.lineWidth = 7;
-    ctx.strokeStyle = "#fbbf24";
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(64, 22);
-    ctx.lineTo(96, 34);
-    ctx.lineTo(96, 66);
-    ctx.quadraticCurveTo(96, 92, 64, 104);
-    ctx.quadraticCurveTo(32, 92, 32, 66);
-    ctx.lineTo(32, 34);
-    ctx.closePath();
-    ctx.fillStyle = "#1e3a5f";
-    ctx.fill();
-
-    ctx.fillStyle = "#fde68a";
-    ctx.font = "900 42px 'Microsoft JhengHei', sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("賜", 64, 65);
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
 }
 
 export class Avatar3DStage {
@@ -267,35 +89,35 @@ export class Avatar3DStage {
       theme: "celestial",
       frontTextureUrl: "",
       backTextureUrl: "",
-      texturesLoaded: true,
+      texturesLoaded: false,
       usingCustomGlb: false
     };
 
     // 旋轉與慶祝動畫參數
-    this.targetRotY = this.compact ? 0.14 : 0.22;
+    this.targetRotY = this.compact ? 0.08 : 0.14;
     this.currentRotY = this.targetRotY;
     this.celebrateTimer = 0;
-    this.celebrateDuration = 0.85;
+    this.celebrateDuration = 0.82;
     this.celebrateKind = "correct";
     this.clock = new THREE.Clock();
 
-    // 貼圖快取與教師 .glb 預覽快取
-    this.faceTextures = {};
-    this.crestTextures = {};
+    // 貼圖快取與自訂 GLB 預覽快取
+    this.textureLoader = new THREE.TextureLoader();
+    this.textureCache = new Map();
     this.customModels = { boy: null, girl: null };
+    this.loadEpoch = 0;
 
     // 場景元件參考
     this.scene = null;
     this.camera = null;
     this.renderer = null;
     this.rootTurntable = null;
-    this.characterGroup = null;
+    this.figureGroup = null;
     this.customModelSlot = null;
-    this.headGroup = null;
-    this.hairSlot = null;
-    this.outfitBodySlot = null;
-    this.leftArmPivot = null;
-    this.rightArmPivot = null;
+    this.frontMat = null;
+    this.backMat = null;
+    this.coreMats = [];
+    this.weaponFloatGroup = null;
     this.rightHandSlot = null;
     this.petSlot = null;
     this.particleGroup = null;
@@ -351,11 +173,11 @@ export class Avatar3DStage {
 
       this.scene = new THREE.Scene();
 
-      const camZ = this.compact ? 4.05 : 4.65;
-      const camY = this.compact ? 1.24 : 1.38;
+      const camZ = this.compact ? 3.85 : 4.45;
+      const camY = this.compact ? 1.15 : 1.32;
       this.camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 30);
       this.camera.position.set(0, camY, camZ);
-      this.camera.lookAt(0, 0.98, 0);
+      this.camera.lookAt(0, 0.96, 0);
 
       this.renderer = new THREE.WebGLRenderer({
         antialias: true,
@@ -366,12 +188,11 @@ export class Avatar3DStage {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.setSize(width, height, false);
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.08;
+      this.renderer.toneMapping = THREE.NoToneMapping;
 
       const canvas = this.renderer.domElement;
       canvas.className = "avatar3d-canvas";
-      canvas.setAttribute("aria-label", "360 度全立體 Q 版保良局校服勇者，可左右滑動旋轉");
+      canvas.setAttribute("aria-label", "3D 雙面立體保良局校服勇者，可左右滑動 360 度旋轉");
       this.mountEl.innerHTML = "";
       this.mountEl.appendChild(canvas);
 
@@ -380,14 +201,9 @@ export class Avatar3DStage {
         this._activateFallback("webgl_context_lost");
       });
 
-      this.faceTextures.boy = createAnimeFaceTexture("boy");
-      this.faceTextures.girl = createAnimeFaceTexture("girl");
-      this.crestTextures.crest = createCrestTexture("crest");
-      this.crestTextures.plk = createCrestTexture("plk");
-
       this._setupLights();
       this._buildStage();
-      this._buildCharacterRig();
+      this._buildStandeeFigure();
       this._bindPointerRotation(canvas);
       this._bindResize();
 
@@ -403,20 +219,20 @@ export class Avatar3DStage {
   }
 
   _setupLights() {
-    const hemi = new THREE.HemisphereLight(0xf8fafc, 0xfde68a, 1.38);
+    const hemi = new THREE.HemisphereLight(0xf0fdfa, 0xfde68a, 1.35);
     hemi.position.set(0, 6, 0);
     this.scene.add(hemi);
 
     const key = new THREE.DirectionalLight(0xffffff, 1.25);
-    key.position.set(2.8, 4.6, 3.8);
+    key.position.set(2.6, 4.4, 3.6);
     this.scene.add(key);
 
-    const fill = new THREE.DirectionalLight(0xe0f2fe, 0.62);
-    fill.position.set(-3.2, 2.4, 2.4);
+    const fill = new THREE.DirectionalLight(0xe0f2fe, 0.6);
+    fill.position.set(-3.0, 2.2, 2.2);
     this.scene.add(fill);
 
     const rim = new THREE.DirectionalLight(0x38bdf8, 0.72);
-    rim.position.set(0, 2.8, -3.6);
+    rim.position.set(0, 2.6, -3.4);
     this.scene.add(rim);
 
     this.lights = { hemi, key, fill, rim };
@@ -426,551 +242,195 @@ export class Avatar3DStage {
     this.rootTurntable = new THREE.Group();
     this.scene.add(this.rootTurntable);
 
-    // 仙山青玉蓮花底座（頂面 y = 0）
+    // 仙山青玉蓮花底座（頂面精確對齊 y = 0）
     const baseMat = makeMat(0xecfeff, { roughness: 0.52 });
-    const baseMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.14, 1.24, 0.12, 44), baseMat);
+    const baseMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.22, 0.12, 44), baseMat);
     baseMesh.position.y = -0.06;
     this.rootTurntable.add(baseMesh);
 
     const ringMat = makeMat(0xf59e0b, { roughness: 0.28, metalness: 0.5, emissive: 0xf59e0b, emissiveIntensity: 0.2 });
-    const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.028, 12, 48), ringMat);
+    const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.028, 12, 48), ringMat);
     ringMesh.rotation.x = Math.PI / 2;
     ringMesh.position.y = 0.008;
     this.rootTurntable.add(ringMesh);
 
-    // 8 片立體玉瓣圍繞底座
+    // 蓮花花瓣裝飾環（8 片立體玉瓣圍繞底座外緣）
     const petalMat = makeMat(0xfde68a, { roughness: 0.35, metalness: 0.35, emissive: 0xf59e0b, emissiveIntensity: 0.12 });
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const petal = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.24, 5), petalMat);
       petal.rotation.z = Math.PI / 2;
       petal.rotation.y = -a;
-      petal.position.set(Math.cos(a) * 1.2, -0.02, Math.sin(a) * 1.2);
+      petal.position.set(Math.cos(a) * 1.18, -0.02, Math.sin(a) * 1.18);
       this.rootTurntable.add(petal);
     }
 
-    const innerRingMat = makeMat(0x38bdf8, { transparent: true, opacity: 0.36, emissive: 0x38bdf8, emissiveIntensity: 0.38 });
-    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.014, 8, 44), innerRingMat);
+    // 透明壓克力立牌底座插槽（托住雙腳）
+    const acrylicMat = makeMat(0xdffaf6, { roughness: 0.18, metalness: 0.08, transparent: true, opacity: 0.65 });
+    const slotPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.50, 0.045, 28), acrylicMat);
+    slotPedestal.position.set(0, 0.022, 0);
+    this.rootTurntable.add(slotPedestal);
+
+    const innerRingMat = makeMat(0x38bdf8, { transparent: true, opacity: 0.38, emissive: 0x38bdf8, emissiveIntensity: 0.4 });
+    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.014, 8, 44), innerRingMat);
     innerRing.rotation.x = Math.PI / 2;
     innerRing.position.y = 0.01;
     this.rootTurntable.add(innerRing);
 
-    // 人物腳底柔和陰影圓盤
-    const shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.42, 28),
-      makeMat(0x64748b, { transparent: true, opacity: 0.22, roughness: 1 })
-    );
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.set(0.06, 0.012, 0);
-    this.rootTurntable.add(shadow);
+    this.stageParts = { baseMat, ringMat, acrylicMat, innerRingMat };
 
-    this.stageParts = { baseMat, ringMat, innerRingMat };
-
+    // 慶祝星光粒子羣組
     this.particleGroup = new THREE.Group();
     this.rootTurntable.add(this.particleGroup);
   }
 
-  _buildCharacterRig() {
-    this.characterGroup = new THREE.Group();
-    this.characterGroup.position.set(this.compact ? 0 : 0.08, 0, 0);
-    this.rootTurntable.add(this.characterGroup);
+  _buildStandeeFigure() {
+    this.figureGroup = new THREE.Group();
+    this.figureGroup.position.set(0, 0.04, 0);
+    this.rootTurntable.add(this.figureGroup);
 
-    // 教師後台自訂 .glb 預覽專用掛點
+    // 教師後台自訂 .glb 預覽專用掛點（平時隱藏）
     this.customModelSlot = new THREE.Group();
     this.customModelSlot.visible = false;
     this.rootTurntable.add(this.customModelSlot);
 
-    // --- 頭部羣組（中心 y = 1.50，球半徑 0.43，具備 360° 飽滿立體感）---
-    this.headGroup = new THREE.Group();
-    this.headGroup.position.set(0, 1.50, 0);
-    this.characterGroup.add(this.headGroup);
+    const figSize = 1.94;
+    const planeGeo = new THREE.PlaneGeometry(figSize, figSize);
+    const halfDepth = 0.032;
 
-    this.headMat = new THREE.MeshStandardMaterial({
+    // 5 層柔光立體厚邊核心層（側轉 90° 呈現壓克力立牌實體厚度）
+    const coreOffsets = [-0.022, -0.011, 0, 0.011, 0.022];
+    this.coreMats = [];
+    for (const zOff of coreOffsets) {
+      const cMat = new THREE.MeshBasicMaterial({
+        color: 0xe6faf8,
+        transparent: true,
+        alphaTest: 0.35,
+        side: THREE.DoubleSide
+      });
+      this.coreMats.push(cMat);
+      const coreMesh = new THREE.Mesh(planeGeo, cMat);
+      coreMesh.position.set(0, figSize / 2 - 0.03, zOff);
+      this.figureGroup.add(coreMesh);
+    }
+
+    // 正面真實保良局校服（+Z）
+    this.frontMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
-      map: this.faceTextures.boy,
-      roughness: 0.68,
-      metalness: 0.02
+      transparent: true,
+      alphaTest: 0.2,
+      side: THREE.FrontSide
     });
-    const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.43, 36, 28), this.headMat);
-    // 讓 UV u = 0.50（五官中心）精準朝向 +Z 正面
-    headMesh.rotation.y = -Math.PI / 2;
-    headMesh.scale.set(1.03, 0.98, 0.98);
-    this.headGroup.add(headMesh);
+    const frontMesh = new THREE.Mesh(planeGeo, this.frontMat);
+    frontMesh.position.set(0, figSize / 2 - 0.03, halfDepth);
+    this.figureGroup.add(frontMesh);
 
-    // 兩側立體圓潤小耳朵
-    const skinMat = makeMat(0xffe5cf, { roughness: 0.68 });
-    [-1, 1].forEach(side => {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 14), skinMat);
-      ear.scale.set(0.75, 1.08, 0.85);
-      ear.position.set(side * 0.425, -0.03, -0.01);
-      this.headGroup.add(ear);
+    // 背面真實保良局校服（-Z，旋轉 180° 與正面完美對齊）
+    this.backMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      alphaTest: 0.2,
+      side: THREE.FrontSide
     });
+    const backMesh = new THREE.Mesh(planeGeo, this.backMat);
+    backMesh.rotation.y = Math.PI;
+    backMesh.position.set(0, figSize / 2 - 0.03, -halfDepth);
+    this.figureGroup.add(backMesh);
 
-    // 動態立體髮型掛點（依男女角色完整塑形）
-    this.hairSlot = new THREE.Group();
-    this.headGroup.add(this.hairSlot);
+    // 右側浮空 3D 文房神兵掛點（非 compact 模式顯示，零穿模）
+    this.weaponFloatGroup = new THREE.Group();
+    this.weaponFloatGroup.position.set(0.68, 0.88, 0.14);
+    this.weaponFloatGroup.visible = !this.compact;
+    this.rootTurntable.add(this.weaponFloatGroup);
 
-    // --- 軀幹、雙腿與真實校服動態掛點 ---
-    this.outfitBodySlot = new THREE.Group();
-    this.characterGroup.add(this.outfitBodySlot);
+    const auraRingMat = makeMat(0xfbbf24, {
+      roughness: 0.25,
+      metalness: 0.55,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.38,
+      transparent: true,
+      opacity: 0.75
+    });
+    const weaponAura = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.014, 10, 28), auraRingMat);
+    weaponAura.rotation.x = Math.PI / 2;
+    weaponAura.position.y = -0.26;
+    this.weaponFloatGroup.add(weaponAura);
 
-    // --- 左右臂樞紐（自然向外微張 A-Pose，右手向外前舉實握神兵零貼身）---
-    this.leftArmPivot = new THREE.Group();
-    this.leftArmPivot.position.set(-0.29, 0.99, 0);
-    this.leftArmPivot.rotation.set(0, 0, -0.32);
-    this.characterGroup.add(this.leftArmPivot);
-
-    this.rightArmPivot = new THREE.Group();
-    this.rightArmPivot.position.set(0.29, 0.99, 0);
-    this.rightArmPivot.rotation.set(this.compact ? 0 : -0.36, 0, this.compact ? 0.32 : 0.42);
-    this.characterGroup.add(this.rightArmPivot);
-
-    // 右手武器實握掛點（置於掌心外側並向外優雅展開，360° 零穿模）
     this.rightHandSlot = new THREE.Group();
-    this.rightHandSlot.position.set(0.03, -0.35, 0.06);
-    this.rightHandSlot.rotation.set(0.18, 0, -0.55);
-    this.rightArmPivot.add(this.rightHandSlot);
+    this.rightHandSlot.rotation.set(0.14, 0, -0.26);
+    this.weaponFloatGroup.add(this.rightHandSlot);
 
-    // --- 左側腳邊 3D 進化神獸掛點 ---
+    // 左側腳邊 3D 進化神獸掛點
     this.petSlot = new THREE.Group();
-    this.petSlot.position.set(-0.78, 0, 0.20);
+    this.petSlot.position.set(-0.76, 0, 0.22);
     this.petSlot.visible = !this.compact;
     this.rootTurntable.add(this.petSlot);
   }
 
-  /* ==========================================================================
-     1. 360° 全立體日系動漫髮型（男同學微翹短髮＋呆毛 / 女同學柔順波波頭＋金髮夾）
-     ========================================================================== */
-  _rebuildHair(gender) {
-    disposeGroup(this.hairSlot);
-    const isGirl = gender === "girl";
-    this.headMat.map = isGirl ? this.faceTextures.girl : this.faceTextures.boy;
-    this.headMat.needsUpdate = true;
-
-    const hairColor = isGirl ? 0x48352e : 0x282d3d;
-    const hairMat = makeMat(hairColor, { roughness: 0.56, metalness: 0.08 });
-    const hairHighlightMat = makeMat(isGirl ? 0x6b4e43 : 0x3b4259, { roughness: 0.45 });
-
-    // 頂部立體髮罩（圓潤貼合頭頂，90° 側面流暢自然）
-    const topCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.456, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.47),
-      hairMat
-    );
-    topCap.position.set(0, 0.025, -0.015);
-    topCap.rotation.x = -0.14;
-    this.hairSlot.add(topCap);
-
-    // 頭頂絲滑天使光環髮絲亮澤帶
-    const haloRing = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.026, 8, 32), hairHighlightMat);
-    haloRing.rotation.x = Math.PI / 2 - 0.16;
-    haloRing.position.set(0, 0.30, -0.02);
-    this.hairSlot.add(haloRing);
-
-    if (isGirl) {
-      // 女同學：飽滿立體齊肩波波頭（90° 側面與 180° 背面呈優雅內彎包覆弧線）
-      const backBob = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.445, 0.485, 0.54, 28, 1, false, Math.PI * 0.34, Math.PI * 1.32),
-        hairMat
-      );
-      backBob.position.set(0, -0.14, -0.05);
-      this.hairSlot.add(backBob);
-
-      // 後腦飽滿立體層次束（側面看超立體！）
-      const backSphere = new THREE.Mesh(new THREE.SphereGeometry(0.455, 24, 20), hairMat);
-      backSphere.scale.set(1.02, 1.04, 0.96);
-      backSphere.position.set(0, -0.02, -0.10);
-      this.hairSlot.add(backSphere);
-
-      for (let i = -3; i <= 3; i++) {
-        const angle = i * 0.34;
-        const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.34, 8, 12), hairMat);
-        lock.position.set(Math.sin(angle) * 0.39, -0.17, -Math.cos(angle) * 0.38 - 0.04);
-        lock.rotation.x = 0.12;
-        this.hairSlot.add(lock);
-      }
-
-      // 兩側包臉長鬢髮（從 90° 側面與正面皆柔和修飾臉頰）
-      [-1, 1].forEach(side => {
-        const cheekLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.34, 8, 12), hairMat);
-        cheekLock.position.set(side * 0.39, -0.11, 0.17);
-        cheekLock.rotation.z = -side * 0.08;
-        cheekLock.rotation.x = -0.06;
-        this.hairSlot.add(cheekLock);
-      });
-
-      // 貼合額頭曲面的柔順圓弧空氣瀏海（90° 側面零凸出）
-      const bangs = [
-        { x: -0.24, y: 0.21, z: 0.33, ry: -0.52, rx: -0.36, sx: 0.11, sy: 0.14 },
-        { x: -0.09, y: 0.24, z: 0.37, ry: -0.18, rx: -0.42, sx: 0.11, sy: 0.14 },
-        { x: 0.08,  y: 0.24, z: 0.37, ry: 0.18,  rx: -0.42, sx: 0.11, sy: 0.14 },
-        { x: 0.23,  y: 0.21, z: 0.33, ry: 0.52,  rx: -0.36, sx: 0.11, sy: 0.14 }
-      ];
-      for (const b of bangs) {
-        const strand = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), hairMat);
-        strand.scale.set(b.sx, b.sy, 0.048);
-        strand.position.set(b.x, b.y, b.z);
-        strand.rotation.set(b.rx, b.ry, 0);
-        this.hairSlot.add(strand);
-      }
-
-      // 女同學專屬標誌：左側金色小髮夾（正面、左 90° 側面與背面皆清晰可見）
-      const clipMat = makeMat(0xfbbf24, { roughness: 0.25, metalness: 0.65, emissive: 0xd97706, emissiveIntensity: 0.2 });
-      const clipBar = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.11, 6, 10), clipMat);
-      clipBar.position.set(0.36, 0.18, 0.25);
-      clipBar.rotation.set(0.2, 0.65, 1.32);
-      this.hairSlot.add(clipBar);
-    } else {
-      // 男同學：蓬鬆立體清爽日系短髮＋俏皮頭頂呆毛
-      const backCrown = new THREE.Mesh(new THREE.SphereGeometry(0.448, 26, 20), hairMat);
-      backCrown.scale.set(1.02, 1.0, 0.98);
-      backCrown.position.set(0, 0.0, -0.11);
-      this.hairSlot.add(backCrown);
-
-      // 後腦立體分層短髮束（90° 側面與 180° 背面超有層次！）
-      for (let i = -3; i <= 3; i++) {
-        const angle = i * 0.38;
-        const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 10), hairMat);
-        tuft.position.set(Math.sin(angle) * 0.37, -0.18, -Math.cos(angle) * 0.37 - 0.06);
-        tuft.rotation.x = Math.PI + 0.28;
-        tuft.rotation.z = angle * 0.18;
-        this.hairSlot.add(tuft);
-      }
-
-      // 兩側清爽耳前短髮簇
-      [-1, 1].forEach(side => {
-        const sideTuft = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.24, 10), hairMat);
-        sideTuft.position.set(side * 0.40, -0.02, 0.14);
-        sideTuft.rotation.z = Math.PI - side * 0.24;
-        this.hairSlot.add(sideTuft);
-      });
-
-      // 男生貼合額頭曲面的分層立體瀏海（90° 側面圓潤自然不凸出）
-      const boyBangs = [
-        { x: -0.26, y: 0.20, z: 0.31, ry: -0.58, rx: -0.34, sx: 0.11, sy: 0.15 },
-        { x: -0.11, y: 0.24, z: 0.37, ry: -0.22, rx: -0.42, sx: 0.12, sy: 0.15 },
-        { x: 0.06,  y: 0.24, z: 0.37, ry: 0.16,  rx: -0.42, sx: 0.12, sy: 0.15 },
-        { x: 0.23,  y: 0.21, z: 0.32, ry: 0.54,  rx: -0.34, sx: 0.11, sy: 0.15 }
-      ];
-      for (const b of boyBangs) {
-        const strand = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), hairMat);
-        strand.scale.set(b.sx, b.sy, 0.052);
-        strand.position.set(b.x, b.y, b.z);
-        strand.rotation.set(b.rx, b.ry, 0);
-        this.hairSlot.add(strand);
-      }
-
-      // 標誌性頭頂可愛立體呆毛（Ahoge）
-      const ahoge = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.026, 8, 16, Math.PI * 0.85), hairMat);
-      ahoge.position.set(0.02, 0.49, 0.02);
-      ahoge.rotation.set(0.25, 0.4, 0.35);
-      this.hairSlot.add(ahoge);
+  _loadTexture(url) {
+    if (this.textureCache.has(url)) {
+      return Promise.resolve(this.textureCache.get(url));
     }
-  }
-
-  _clearArmVisuals(pivot, preserveChild = null) {
-    for (let i = pivot.children.length - 1; i >= 0; i--) {
-      const child = pivot.children[i];
-      if (child === preserveChild) continue;
-      pivot.remove(child);
-      child.traverse(obj => {
-        if (obj.geometry) obj.geometry.dispose();
-        if (obj.material) {
-          if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
-          else obj.material.dispose();
-        }
-      });
-    }
-  }
-
-  /* ==========================================================================
-     2. 360° 真實立體 8 套保良局王賜豪（田心谷）小學校服建模
-     ========================================================================== */
-  _rebuildUniform(gender, outfitId) {
-    disposeGroup(this.outfitBodySlot);
-    this._clearArmVisuals(this.leftArmPivot);
-    this._clearArmVisuals(this.rightArmPivot, this.rightHandSlot);
-
-    const isGirl = gender === "girl";
-    const key = UNIFORM_TEXTURE_KEYS[outfitId] || "summer";
-
-    const skinMat = makeMat(0xffe5cf, { roughness: 0.66 });
-    const whiteMat = makeMat(0xffffff, { roughness: 0.58 });
-    const paleBlueMat = makeMat(0xe2eefa, { roughness: 0.58 });
-    const navyMat = makeMat(0x22345a, { roughness: 0.62 });
-    const darkNavyMat = makeMat(0x1b2848, { roughness: 0.64 });
-    const crimsonMat = makeMat(0xc81e3a, { roughness: 0.5 });
-    const peBlueMat = makeMat(0x1d63c8, { roughness: 0.55 });
-    const peYellowMat = makeMat(0xfacc15, { roughness: 0.52 });
-    const peBlackMat = makeMat(0x1f2633, { roughness: 0.65 });
-    const shoeBlackMat = makeMat(0x222630, { roughness: 0.36, metalness: 0.12 });
-    const sneakerWhiteMat = makeMat(0xf8fafc, { roughness: 0.48 });
-    const soleGreyMat = makeMat(0xcbd5e1, { roughness: 0.65 });
-    const goldMat = makeMat(0xfbbf24, { roughness: 0.3, metalness: 0.55 });
-
-    // --- A. 頸部與圓潤立體軀幹基礎 ---
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.098, 0.14, 16), skinMat);
-    neck.position.set(0, 1.09, 0);
-    this.outfitBodySlot.add(neck);
-
-    const isLongTrousers = !isGirl && (key === "winter" || key === "sweater");
-    const isPe = key === "pe";
-    const isLongSleeve = key === "winter" || key === "sweater";
-
-    // --- B. 雙腿、襪子與立體鞋子（0°–360° 全圓潤立體）---
-    [-1, 1].forEach(side => {
-      const lx = side * 0.125;
-
-      // 立體鞋子（運動白波鞋 vs 學院黑皮鞋／女同學瑪麗珍鞋帶）
-      const shoeMat = isPe ? sneakerWhiteMat : shoeBlackMat;
-      const shoeBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.11, 8, 14), shoeMat);
-      shoeBody.rotation.x = Math.PI / 2;
-      shoeBody.scale.set(1.05, 0.85, 1.0);
-      shoeBody.position.set(lx, 0.068, 0.035);
-      this.outfitBodySlot.add(shoeBody);
-
-      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.028, 0.22), isPe ? soleGreyMat : shoeBlackMat);
-      sole.position.set(lx, 0.016, 0.032);
-      this.outfitBodySlot.add(sole);
-
-      if (isGirl && !isPe) {
-        const strap = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.012, 8, 16, Math.PI), shoeBlackMat);
-        strap.position.set(lx, 0.085, 0.03);
-        this.outfitBodySlot.add(strap);
-      }
-
-      if (isLongTrousers) {
-        // 男生冬季深藍立體長褲（從腰部直落覆蓋至鞋面）
-        const legPants = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.084, 0.44, 18), navyMat);
-        legPants.position.set(lx, 0.30, 0);
-        this.outfitBodySlot.add(legPants);
-      } else {
-        // 白襪＋光滑小腿
-        const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.07, 0.16, 16), whiteMat);
-        sock.position.set(lx, 0.17, 0);
-        this.outfitBodySlot.add(sock);
-
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.072, 0.24, 16), skinMat);
-        leg.position.set(lx, 0.35, 0);
-        this.outfitBodySlot.add(leg);
-      }
-    });
-
-    // --- C. 下身剪裁（3D 立體百褶裙 / 夏季 A 字紅邊裙 / 運動條紋短褲 / 校服短褲長褲）---
-    if (isPe) {
-      // PLK 黑底藍邊運動短褲（男女同款）
-      const hipBox = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.16, 24), peBlackMat);
-      hipBox.position.set(0, 0.50, 0);
-      this.outfitBodySlot.add(hipBox);
-
-      [-1, 1].forEach(side => {
-        const shortLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.125, 0.20, 18), peBlackMat);
-        shortLeg.position.set(side * 0.125, 0.40, 0);
-        this.outfitBodySlot.add(shortLeg);
-
-        const blueStripe = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.21, 0.055), peBlueMat);
-        blueStripe.position.set(side * 0.24, 0.42, 0);
-        this.outfitBodySlot.add(blueStripe);
-      });
-    } else if (isGirl) {
-      if (key === "summer") {
-        // 女生夏季校服：深藍 A 字裙＋經典暗紅滾邊
-        const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.33, 0.30, 28), navyMat);
-        skirt.position.set(0, 0.46, 0);
-        this.outfitBodySlot.add(skirt);
-
-        const redTrim = new THREE.Mesh(new THREE.TorusGeometry(0.326, 0.014, 8, 32), crimsonMat);
-        redTrim.rotation.x = Math.PI / 2;
-        redTrim.position.set(0, 0.32, 0);
-        this.outfitBodySlot.add(redTrim);
-      } else {
-        // 女生冬季校服／冷衫背心：14 褶立體深藍百褶裙（360° 都有真實褶皺起伏！）
-        const skirtCore = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 0.32, 28), navyMat);
-        skirtCore.position.set(0, 0.45, 0);
-        this.outfitBodySlot.add(skirtCore);
-
-        for (let i = 0; i < 14; i++) {
-          const a = (i / 14) * Math.PI * 2;
-          const pleat = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.31, 0.055), i % 2 === 0 ? navyMat : darkNavyMat);
-          pleat.position.set(Math.sin(a) * 0.27, 0.45, Math.cos(a) * 0.27);
-          pleat.rotation.y = a;
-          pleat.rotation.x = -0.22;
-          this.outfitBodySlot.add(pleat);
-        }
-      }
-    } else {
-      // 男生校服褲（夏季短褲／冬季長褲腰臀銜接）
-      const hipMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.25, 0.16, 24), navyMat);
-      hipMesh.position.set(0, 0.50, 0);
-      this.outfitBodySlot.add(hipMesh);
-
-      if (!isLongTrousers) {
-        [-1, 1].forEach(side => {
-          const shortLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.115, 0.19, 18), navyMat);
-          shortLeg.position.set(side * 0.125, 0.40, 0);
-          this.outfitBodySlot.add(shortLeg);
-        });
-      }
-    }
-
-    // --- D. 上身立體校服軀幹（360° 飽滿胸背厚度）---
-    let torsoMat = whiteMat;
-    if (isPe) torsoMat = peBlueMat;
-    else if (key === "winter") torsoMat = paleBlueMat;
-    else if (key === "sweater") torsoMat = darkNavyMat;
-
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.255, 0.52, 28), torsoMat);
-    torso.scale.set(1.04, 1, 0.88);
-    torso.position.set(0, 0.81, 0);
-    this.outfitBodySlot.add(torso);
-
-    // 圓潤肩線過渡（讓 90° 側面肩膀飽滿自然）
-    const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.225, 22, 16), torsoMat);
-    shoulderCap.scale.set(1.18, 0.55, 0.90);
-    shoulderCap.position.set(0, 1.02, 0);
-    this.outfitBodySlot.add(shoulderCap);
-
-    // 上衣專屬立體細節（領口、校呔／蝴蝶結、V 領冷衫滾邊、PLK 胸章）
-    if (isPe) {
-      // 黃色圓領滾邊
-      const peCollar = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.024, 10, 24), peYellowMat);
-      peCollar.rotation.x = Math.PI / 2;
-      peCollar.position.set(0, 1.06, 0.01);
-      this.outfitBodySlot.add(peCollar);
-
-      // 左胸金色 PLK 標誌
-      const plkBadge = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.14, 0.14),
-        new THREE.MeshBasicMaterial({ map: this.crestTextures.plk, transparent: true })
-      );
-      plkBadge.position.set(0.10, 0.91, 0.215);
-      plkBadge.rotation.y = 0.22;
-      this.outfitBodySlot.add(plkBadge);
-    } else {
-      const shirtCollarMat = key === "summer" ? whiteMat : paleBlueMat;
-
-      // 立體翻領
-      const collarRing = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.028, 10, 24), shirtCollarMat);
-      collarRing.rotation.x = Math.PI / 2;
-      collarRing.position.set(0, 1.06, 0.01);
-      this.outfitBodySlot.add(collarRing);
-
-      // 冬季冷衫（男生開胸外套 / 女生針織背心）：V 領內襯＋紅白間條飾邊
-      if (key === "sweater") {
-        const innerV = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.22, 4), paleBlueMat);
-        innerV.rotation.z = Math.PI;
-        innerV.rotation.y = Math.PI / 4;
-        innerV.scale.set(1, 1, 0.35);
-        innerV.position.set(0, 0.96, 0.195);
-        this.outfitBodySlot.add(innerV);
-
-        // V 領紅白經典滾邊
-        [-1, 1].forEach(side => {
-          const trimWhite = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.22, 0.022), whiteMat);
-          trimWhite.position.set(side * 0.065, 0.96, 0.21);
-          trimWhite.rotation.z = side * 0.42;
-          this.outfitBodySlot.add(trimWhite);
-
-          const trimRed = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.21, 0.026), crimsonMat);
-          trimRed.position.set(side * 0.075, 0.96, 0.212);
-          trimRed.rotation.z = side * 0.42;
-          this.outfitBodySlot.add(trimRed);
-        });
-
-        // 男生開胸冷衫：中央門襟＋金鈕扣
-        if (!isGirl) {
-          const placket = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.30, 0.022), whiteMat);
-          placket.position.set(0, 0.72, 0.225);
-          this.outfitBodySlot.add(placket);
-          for (let i = 0; i < 3; i++) {
-            const btn = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 10), goldMat);
-            btn.position.set(0, 0.81 - i * 0.085, 0.24);
-            this.outfitBodySlot.add(btn);
+    return new Promise((resolve, reject) => {
+      this.textureLoader.load(
+        url,
+        tex => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          if (this.renderer) {
+            tex.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
           }
-        }
-      }
-
-      // 校呔或女同學冬季蝴蝶結
-      if (isGirl && key === "winter") {
-        // 立體蝴蝶結（雙翼＋中結＋兩條垂帶）
-        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.034, 12, 10), crimsonMat);
-        knot.position.set(0, 0.99, 0.225);
-        this.outfitBodySlot.add(knot);
-        [-1, 1].forEach(side => {
-          const wing = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.09, 6), navyMat);
-          wing.rotation.z = side * Math.PI / 2;
-          wing.scale.set(1, 1, 0.5);
-          wing.position.set(side * 0.055, 0.99, 0.222);
-          this.outfitBodySlot.add(wing);
-
-          const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.10, 0.015), navyMat);
-          ribbon.position.set(side * 0.028, 0.92, 0.222);
-          ribbon.rotation.z = side * 0.22;
-          this.outfitBodySlot.add(ribbon);
-        });
-      } else {
-        // 經典紅藍間條校呔
-        const tieKnot = new THREE.Mesh(new THREE.OctahedronGeometry(0.036, 0), navyMat);
-        tieKnot.position.set(0, 1.00, 0.225);
-        this.outfitBodySlot.add(tieKnot);
-
-        const tieLen = key === "sweater" ? 0.14 : 0.22;
-        const tieBody = new THREE.Mesh(new THREE.BoxGeometry(0.048, tieLen, 0.018), navyMat);
-        tieBody.position.set(0, 0.98 - tieLen / 2, 0.226);
-        this.outfitBodySlot.add(tieBody);
-
-        const tieStripe = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.022, 0.02), crimsonMat);
-        tieStripe.position.set(0, 0.90, 0.228);
-        tieStripe.rotation.z = 0.35;
-        this.outfitBodySlot.add(tieStripe);
-      }
-
-      // 左胸保良局盾形校徽（精確浮貼於前胸）
-      const crestBadge = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.105, 0.105),
-        new THREE.MeshBasicMaterial({ map: this.crestTextures.crest, transparent: true })
+          tex.needsUpdate = true;
+          this.textureCache.set(url, tex);
+          resolve(tex);
+        },
+        undefined,
+        reject
       );
-      crestBadge.position.set(0.11, 0.89, 0.225);
-      crestBadge.rotation.y = 0.28;
-      this.outfitBodySlot.add(crestBadge);
-    }
-
-    // --- E. 立體左右手臂與袖子（短袖露手臂 / 長袖包覆至手腕 / PLK 黃色插肩袖）---
-    let sleeveMat = whiteMat;
-    if (isPe) sleeveMat = peYellowMat;
-    else if (key === "winter") sleeveMat = paleBlueMat;
-    else if (key === "sweater") sleeveMat = isGirl ? paleBlueMat : darkNavyMat;
-
-    [this.leftArmPivot, this.rightArmPivot].forEach(pivot => {
-      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.088, 16, 14), sleeveMat);
-      pivot.add(shoulder);
-
-      if (isLongSleeve) {
-        const longSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.064, 0.30, 16), sleeveMat);
-        longSleeve.position.y = -0.16;
-        pivot.add(longSleeve);
-
-        const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.014, 8, 16), key === "sweater" && !isGirl ? whiteMat : sleeveMat);
-        cuff.rotation.x = Math.PI / 2;
-        cuff.position.y = -0.30;
-        pivot.add(cuff);
-      } else {
-        const shortSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.084, 0.14, 16), sleeveMat);
-        shortSleeve.position.y = -0.075;
-        pivot.add(shortSleeve);
-
-        const bareArm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.054, 0.20, 14), skinMat);
-        bareArm.position.y = -0.22;
-        pivot.add(bareArm);
-      }
-
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 12), skinMat);
-      hand.position.y = -0.34;
-      pivot.add(hand);
     });
   }
 
+  async _applyUniformTextures(gender, outfitId) {
+    const urls = resolveAvatarUrls(gender, outfitId);
+    this.state.frontTextureUrl = urls.front;
+    this.state.backTextureUrl = urls.back;
+    this._syncFallbackImage();
+
+    if (!this.isWebGL) return;
+
+    const myEpoch = ++this.loadEpoch;
+    this.state.texturesLoaded = false;
+
+    try {
+      const [frontTex, backTex] = await Promise.all([
+        this._loadTexture(urls.front),
+        this._loadTexture(urls.back)
+      ]);
+      if (myEpoch !== this.loadEpoch || this.disposed) return;
+
+      this.frontMat.map = frontTex;
+      this.frontMat.needsUpdate = true;
+
+      this.backMat.map = backTex;
+      this.backMat.needsUpdate = true;
+
+      for (const cMat of this.coreMats) {
+        cMat.map = frontTex;
+        cMat.needsUpdate = true;
+      }
+
+      this.state.texturesLoaded = true;
+      if (this.renderer && this.scene && this.camera) {
+        this.renderer.render(this.scene, this.camera);
+      }
+    } catch (err) {
+      console.error("載入校服角色貼圖失敗：", err);
+    }
+  }
+
   /* ==========================================================================
-     3. 右手實握 3D 文房神兵（4 款獨立 3D 模型）
+     右側浮空 3D 文房神兵
      ========================================================================== */
   _rebuildWeapon(weaponId) {
     disposeGroup(this.rightHandSlot);
@@ -982,83 +442,83 @@ export class Avatar3DStage {
       const goldMat = makeMat(0xfbbf24, { roughness: 0.28, metalness: 0.6 });
       const tipMat = makeMat(0xecfeff, { emissive: 0x38bdf8, emissiveIntensity: 0.42 });
 
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.76, 14), jadeMat);
-      shaft.position.y = 0.18;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.03, 0.76, 14), jadeMat);
+      shaft.position.y = 0.08;
       this.rightHandSlot.add(shaft);
 
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.015, 10, 20), goldMat);
-      ring.position.y = 0.52;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.016, 10, 20), goldMat);
+      ring.position.y = 0.42;
       this.rightHandSlot.add(ring);
 
-      const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.034, 0.08, 14), goldMat);
-      ferrule.position.y = 0.57;
+      const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.038, 0.08, 14), goldMat);
+      ferrule.position.y = 0.48;
       this.rightHandSlot.add(ferrule);
 
-      const bristles = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.22, 14), tipMat);
-      bristles.position.y = 0.72;
+      const bristles = new THREE.Mesh(new THREE.ConeGeometry(0.054, 0.24, 14), tipMat);
+      bristles.position.y = 0.64;
       this.rightHandSlot.add(bristles);
     } else if (id === "wp_star_pen") {
       const bodyMat = makeMat(0x1d4ed8, { roughness: 0.24, metalness: 0.45 });
       const goldMat = makeMat(0xf59e0b, { roughness: 0.22, metalness: 0.72, emissive: 0xd97706, emissiveIntensity: 0.25 });
 
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.034, 0.66, 16), bodyMat);
-      barrel.position.y = 0.16;
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.038, 0.66, 16), bodyMat);
+      barrel.position.y = 0.08;
       this.rightHandSlot.add(barrel);
 
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.055, 16), goldMat);
-      band.position.y = 0.44;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.06, 16), goldMat);
+      band.position.y = 0.36;
       this.rightHandSlot.add(band);
 
-      const nib = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.22, 6), goldMat);
-      nib.position.y = 0.59;
+      const nib = new THREE.Mesh(new THREE.ConeGeometry(0.046, 0.24, 6), goldMat);
+      nib.position.y = 0.52;
       this.rightHandSlot.add(nib);
 
-      const starFinial = new THREE.Mesh(new THREE.OctahedronGeometry(0.072, 0), goldMat);
-      starFinial.position.y = -0.22;
+      const starFinial = new THREE.Mesh(new THREE.OctahedronGeometry(0.078, 0), goldMat);
+      starFinial.position.y = -0.30;
       this.rightHandSlot.add(starFinial);
     } else if (id === "wp_dragon_ruler") {
       const woodMat = makeMat(0x92400e, { roughness: 0.42, metalness: 0.15 });
       const goldMat = makeMat(0xfbbf24, { roughness: 0.24, metalness: 0.65, emissive: 0xf59e0b, emissiveIntensity: 0.25 });
       const gemMat = makeMat(0xef4444, { emissive: 0xdc2626, emissiveIntensity: 0.48 });
 
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.90, 0.032), woodMat);
-      blade.position.y = 0.26;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.92, 0.034), woodMat);
+      blade.position.y = 0.16;
       this.rightHandSlot.add(blade);
 
       for (let i = 0; i < 6; i++) {
-        const tick = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.015, 0.038), goldMat);
-        tick.position.set(0.024, -0.06 + i * 0.132, 0);
+        const tick = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.04), goldMat);
+        tick.position.set(0.026, -0.16 + i * 0.135, 0);
         this.rightHandSlot.add(tick);
       }
 
-      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.05, 0.055), goldMat);
-      guard.position.y = -0.18;
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.055, 0.06), goldMat);
+      guard.position.y = -0.28;
       this.rightHandSlot.add(guard);
 
-      const dragonOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), gemMat);
-      dragonOrb.position.y = 0.75;
+      const dragonOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.074, 0), gemMat);
+      dragonOrb.position.y = 0.66;
       this.rightHandSlot.add(dragonOrb);
     } else {
       const woodMat = makeMat(0xb45309, { roughness: 0.62 });
       const brassMat = makeMat(0xd97706, { roughness: 0.35, metalness: 0.45 });
       const tipMat = makeMat(0x1e293b, { roughness: 0.7 });
 
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.026, 0.64, 12), woodMat);
-      shaft.position.y = 0.14;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.028, 0.64, 12), woodMat);
+      shaft.position.y = 0.06;
       this.rightHandSlot.add(shaft);
 
-      const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.03, 0.065, 12), brassMat);
-      ferrule.position.y = 0.48;
+      const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.07, 12), brassMat);
+      ferrule.position.y = 0.40;
       this.rightHandSlot.add(ferrule);
 
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.15, 12), tipMat);
-      tip.position.y = 0.59;
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.16, 12), tipMat);
+      tip.position.y = 0.51;
       this.rightHandSlot.add(tip);
     }
   }
 
   /* ==========================================================================
-     4. 左側腳邊 3D 進化神獸（書靈小龍／星墨小狐 Lv.1–Lv.5）
+     左側腳邊 3D 進化神獸（書靈小龍／星墨小狐 Lv.1–Lv.5）
      ========================================================================== */
   _rebuildPet(petId, petStage = 1) {
     disposeGroup(this.petSlot);
@@ -1210,7 +670,7 @@ export class Avatar3DStage {
   }
 
   /* ==========================================================================
-     教師後台自訂 .glb / .vrm 預覽載入
+     教師後台自訂 .glb / .vrm 即時預覽載入（保留擴充能力）
      ========================================================================== */
   async loadCustomPreviewFile(gender, file) {
     const g = gender === "girl" ? "girl" : "boy";
@@ -1227,7 +687,8 @@ export class Avatar3DStage {
       const size = new THREE.Vector3();
       box.getSize(size);
       const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-      model.scale.setScalar(1.75 / maxDim);
+      const scale = 1.75 / maxDim;
+      model.scale.setScalar(scale);
 
       const boxScaled = new THREE.Box3().setFromObject(model);
       const center = new THREE.Vector3();
@@ -1257,17 +718,17 @@ export class Avatar3DStage {
     if (custom) {
       this.customModelSlot.add(custom);
       this.customModelSlot.visible = true;
-      this.characterGroup.visible = false;
+      this.figureGroup.visible = false;
       this.state.usingCustomGlb = true;
     } else {
       this.customModelSlot.visible = false;
-      this.characterGroup.visible = true;
+      this.figureGroup.visible = true;
       this.state.usingCustomGlb = false;
     }
   }
 
   /* ==========================================================================
-     V2 公開 API
+     V2 公開 API：syncFromState / triggerCelebrate / rotateBy / resetView / resize / dispose / getDebugInfo
      ========================================================================== */
   syncFromState(partial = {}) {
     const nextGender = this.fixedGender || (partial.gender !== undefined ? (partial.gender === "girl" ? "girl" : "boy") : this.state.gender);
@@ -1277,7 +738,11 @@ export class Avatar3DStage {
     const nextStage = partial.petStage !== undefined ? Math.max(1, Number(partial.petStage) || 1) : this.state.petStage;
     const nextTheme = partial.theme !== undefined ? (partial.theme || "celestial") : this.state.theme;
 
-    const urls = resolveAvatarUrls(nextGender, nextOutfit);
+    const texChanged =
+      nextGender !== this.state.gender ||
+      nextOutfit !== this.state.outfitId ||
+      !this.state.frontTextureUrl;
+
     this.state = {
       ...this.state,
       gender: nextGender,
@@ -1285,18 +750,16 @@ export class Avatar3DStage {
       weaponId: nextWeapon,
       petId: nextPet,
       petStage: nextStage,
-      theme: nextTheme,
-      frontTextureUrl: urls.front,
-      backTextureUrl: urls.back,
-      texturesLoaded: true
+      theme: nextTheme
     };
-    this._syncFallbackImage();
+
+    if (texChanged) {
+      this._applyUniformTextures(nextGender, nextOutfit);
+    }
 
     if (!this.isWebGL) return;
 
     this._refreshCustomModelVisibility();
-    this._rebuildHair(nextGender);
-    this._rebuildUniform(nextGender, nextOutfit);
     this._rebuildWeapon(nextWeapon);
     this._rebuildPet(nextPet, nextStage);
     this.setTheme(nextTheme);
@@ -1316,9 +779,13 @@ export class Avatar3DStage {
       this.stageParts.ringMat.color.setHex(cfg.ring);
       this.stageParts.ringMat.emissive.setHex(cfg.ring);
     }
+    if (this.stageParts.acrylicMat) this.stageParts.acrylicMat.color.setHex(cfg.acrylic);
     if (this.stageParts.innerRingMat) {
       this.stageParts.innerRingMat.color.setHex(cfg.rim);
       this.stageParts.innerRingMat.emissive.setHex(cfg.rim);
+    }
+    for (const cMat of this.coreMats) {
+      cMat.color.setHex(cfg.acrylic);
     }
   }
 
@@ -1331,7 +798,7 @@ export class Avatar3DStage {
   }
 
   resetView() {
-    this.targetRotY = this.compact ? 0.14 : 0.22;
+    this.targetRotY = this.compact ? 0.08 : 0.14;
   }
 
   rotateBy(deltaRad) {
@@ -1368,8 +835,8 @@ export class Avatar3DStage {
         }
       });
     }
-    Object.values(this.faceTextures).forEach(t => t?.dispose?.());
-    Object.values(this.crestTextures).forEach(t => t?.dispose?.());
+    this.textureCache.forEach(tex => tex.dispose());
+    this.textureCache.clear();
     if (this.renderer) {
       this.renderer.dispose();
       this.renderer.domElement?.remove();
@@ -1386,7 +853,6 @@ export class Avatar3DStage {
     }
     return {
       webglReady: this.isWebGL,
-      volumetric3D: true,
       gender: this.state.gender,
       outfitId: this.state.outfitId,
       weaponId: this.state.weaponId,
@@ -1498,34 +964,30 @@ export class Avatar3DStage {
 
     this.currentRotY += (this.targetRotY - this.currentRotY) * Math.min(1, dt * 11);
 
-    const breath = Math.sin(elapsed * 2.5) * 0.018;
+    const breathScale = 1 + Math.sin(elapsed * 2.4) * 0.012;
     let jumpY = 0;
-    let armWave = 0;
     let celebrateSpin = 0;
 
     if (this.celebrateTimer > 0) {
       this.celebrateTimer = Math.max(0, this.celebrateTimer - dt);
       const progress = 1 - this.celebrateTimer / this.celebrateDuration;
-      const height = this.celebrateKind === "levelup" ? 0.36 : 0.24;
+      const height = this.celebrateKind === "levelup" ? 0.34 : 0.22;
       jumpY = Math.sin(progress * Math.PI) * height;
-      armWave = Math.sin(progress * Math.PI * 2) * 0.48;
       if (this.celebrateKind === "levelup") {
         celebrateSpin = progress * Math.PI * 2;
       }
     }
 
     this.rootTurntable.rotation.y = this.currentRotY + celebrateSpin;
-    this.characterGroup.position.y = jumpY;
-    this.headGroup.position.y = 1.50 + breath;
-    this.headGroup.rotation.z = Math.sin(elapsed * 1.4) * 0.032;
-
-    const baseLeftZ = -0.32;
-    const baseRightZ = this.compact ? 0.32 : 0.42;
-    this.leftArmPivot.rotation.z = baseLeftZ - Math.sin(elapsed * 2.5) * 0.035 - Math.max(0, armWave);
-    this.rightArmPivot.rotation.z = baseRightZ + Math.sin(elapsed * 2.5) * 0.035 + Math.max(0, armWave * 0.8);
-
+    this.figureGroup.position.y = 0.04 + jumpY;
+    this.figureGroup.scale.set(1, breathScale, 1);
     if (this.customModelSlot.visible) {
       this.customModelSlot.position.y = jumpY;
+    }
+
+    if (this.weaponFloatGroup && this.weaponFloatGroup.visible) {
+      this.weaponFloatGroup.position.y = 0.88 + Math.sin(elapsed * 2.8) * 0.065 + jumpY * 0.7;
+      this.rightHandSlot.rotation.y = elapsed * 0.9;
     }
 
     const petBody = this.petSlot.getObjectByName("petAnimatedBody");
